@@ -25,8 +25,11 @@ export async function criarArtista(_: Retorno | null, form: FormData): Promise<R
     const slug = slugDe(String(form.get("slug") ?? "") || nome, 40);
     if (!nome) return { ok: false, msg: "Escreva o nome do artista." };
     if (slug.length < 2 || RESERVADOS.has(slug)) return { ok: false, msg: "Esse endereço não pode ser usado. Escolha outro." };
-    const { data, error } = await s.supabase.from("artistas").insert({ conta_id: conta, nome, slug }).select("id").single();
-    if (error || !data) return { ok: false, msg: error?.code === "23505" ? "Já existe um artista com esse endereço." : (error?.message ?? "erro") };
+    // Sem .select() no insert: a regra de leitura ainda não enxerga o artista dentro do próprio insert.
+    const { error } = await s.supabase.from("artistas").insert({ conta_id: conta, nome, slug });
+    if (error) return { ok: false, msg: error.code === "23505" ? "Já existe um artista com esse endereço." : error.message };
+    const { data } = await s.supabase.from("artistas").select("id").eq("slug", slug).single();
+    if (!data) return { ok: false, msg: "Artista criado, mas não consegui abrir. Recarregue a página." };
     id = data.id;
     (await cookies()).set(COOKIE_ARTISTA, id, { path: "/", maxAge: 365 * 86400, sameSite: "lax", httpOnly: true, secure: true });
   } catch (e) {

@@ -42,6 +42,15 @@ export const sessao = cache(async () => {
       .order("nome"),
   ]);
 
+  // Quem foi criado antes das migrações (ex.: o primeiro dono) não ganhou perfil pelo gatilho: cria agora.
+  let perfilOk = perfil;
+  if (!perfilOk) {
+    const { adminClient } = await import("./supabase/admin");
+    const email = String(claims?.claims?.email ?? "");
+    await adminClient().from("perfis").upsert({ id: uid, email }, { onConflict: "id", ignoreDuplicates: true });
+    perfilOk = { id: uid, nome: "", email, testar_como_fa_ate: null };
+  }
+
   const lista = (artistas ?? []) as ArtistaResumo[];
   const store = await cookies();
   const escolhido = store.get(COOKIE_ARTISTA)?.value;
@@ -60,7 +69,7 @@ export const sessao = cache(async () => {
   return {
     supabase,
     uid,
-    perfil: perfil ?? { id: uid, nome: "", email: "", testar_como_fa_ate: null },
+    perfil: perfilOk,
     artistas: lista,
     atual,
     papel: papelEm(atual),

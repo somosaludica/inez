@@ -25,7 +25,8 @@ Smart links focados em campanhas + leitura de dados do Meta (anúncios e Instagr
 ## Banco
 - Migrações numeradas em `supabase/migrations/NNNN_nome.sql`; nunca editar uma que já rodou em produção, criar a próxima.
 - Toda tabela nova: `enable row level security`, políticas e `grant` para `authenticated` (nunca `anon`); o projeto aplica privilégio padrão a anon, então revogar.
-- Testar migração num Postgres local com o stub de `auth` antes de enviar.
+- Testar migração num Postgres local com o stub de `auth` antes de enviar, fazendo os inserts como `authenticated` (não como superusuário).
+- Insert em `artistas` NÃO pode usar `.select()` (RETURNING): a política de leitura não enxerga a linha nova no mesmo comando. Inserir e depois buscar pelo slug.
 
 ## Comandos
 - `npm run dev` · `npm run build` · `npm test` (Node test runner, `tests/*.test.ts`).
