@@ -10,6 +10,7 @@ export default function Privacidade() {
         <p className="marca" style={{ margin: 0 }}>
           <span className="marca__ponto" aria-hidden="true" />
           <span className="marca__nome">INEZ</span>
+          <span className="marca__por">powered by lúdica</span>
         </p>
         <h1>Política de privacidade da INEZ</h1>
         <p>Atualizada em 16 de dezembro de 2026.</p>

@@ -22,6 +22,7 @@ export default async function LayoutPainel({ children }: { children: React.React
         <Link href="/painel" className="marca">
           <span className="marca__ponto" aria-hidden="true" />
           <span className="marca__nome">INEZ</span>
+          <span className="marca__por">powered by lúdica</span>
         </Link>
         <div className="topo__acoes">
           {s.artistas.length > 1 ? (

@@ -31,6 +31,7 @@ export default async function Convite({ params }: { params: Promise<{ t: string 
           <p className="marca" style={{ margin: 0 }}>
             <span className="marca__ponto" aria-hidden="true" />
             <span className="marca__nome">INEZ</span>
+          <span className="marca__por">powered by lúdica</span>
           </p>
           {!c || !email ? (
             <>
