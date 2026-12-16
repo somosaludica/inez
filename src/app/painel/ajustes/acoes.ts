@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
 import { playlistValida } from "@/lib/plataformas";
@@ -83,12 +84,25 @@ export async function testarMeta(_: Retorno | null): Promise<Retorno> {
     const admin = adminClient();
     const { data: seg } = await admin.from("artistas_segredos").select("capi_token, capi_codigo_teste").eq("artista_id", s.atual.id).maybeSingle();
     if (!s.atual.pixel_id || !seg?.capi_token) return { ok: false, msg: "Falta o ID do pixel ou o token." };
-    const evento = montarEvento("PageView", `teste.${Date.now()}`, `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://inez.somosaludica.com"}/${s.atual.slug}`, { ip: "", ua: "INEZ teste de conexão" });
+    // Teste com os mesmos dados que um fã de verdade manda: IP e navegador de quem clicou, cookie do Meta e identificador.
+    const h = await headers();
+    const ip = (h.get("x-forwarded-for")?.split(",")[0] ?? h.get("x-real-ip") ?? "").trim();
+    const ua = h.get("user-agent") ?? "Mozilla/5.0";
+    const evento = montarEvento("PageView", `teste.${Date.now()}`, `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://inez.somosaludica.com"}/${s.atual.slug}`, {
+      ip,
+      ua,
+      fbp: `fb.1.${Date.now()}.${Math.floor(Math.random() * 1e10)}`,
+      visitante: `teste-${s.uid}`,
+    });
     const corpo = new URLSearchParams({ data: JSON.stringify([evento]), access_token: seg.capi_token });
     if (seg.capi_codigo_teste) corpo.set("test_event_code", seg.capi_codigo_teste);
     const r = await fetch(`https://graph.facebook.com/${GRAPH}/${s.atual.pixel_id}/events`, { method: "POST", body: corpo, signal: AbortSignal.timeout(10_000) });
-    const j = (await r.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string } };
-    if (!r.ok) return { ok: false, msg: `O Meta recusou: ${j.error?.message ?? r.status}` };
+    const j = (await r.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string; error_user_title?: string; error_user_msg?: string; code?: number; error_subcode?: number } };
+    if (!r.ok) {
+      const e = j.error ?? {};
+      const detalhe = [e.error_user_title, e.error_user_msg].filter(Boolean).join(": ");
+      return { ok: false, msg: `O Meta recusou: ${detalhe || e.message || r.status}${e.code ? ` (código ${e.code}${e.error_subcode ? `/${e.error_subcode}` : ""})` : ""}` };
+    }
     return {
       ok: true,
       msg: seg.capi_codigo_teste

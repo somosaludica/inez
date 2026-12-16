@@ -95,9 +95,10 @@ export async function enviar(admin: Admin, envioId: number): Promise<{ ok: boole
       body: corpo,
       signal: AbortSignal.timeout(8000),
     });
-    const j = (await r.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string } };
+    const j = (await r.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string; error_user_msg?: string; code?: number; error_subcode?: number } };
     ok = r.ok;
-    msg = r.ok ? `recebido (${j.events_received ?? 0} evento)` : j.error?.message || `HTTP ${r.status}`;
+    const e = j.error ?? {};
+    msg = r.ok ? `recebido (${j.events_received ?? 0} evento)` : `${e.error_user_msg || e.message || `HTTP ${r.status}`}${e.code ? ` [${e.code}/${e.error_subcode ?? ""}]` : ""}`;
   } catch (e) {
     msg = e instanceof Error ? e.message : "falha de rede";
   }
