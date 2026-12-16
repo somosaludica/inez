@@ -22,7 +22,7 @@ Smart links para campanhas de música + leitura dos dados do Meta. INEZ powered 
 - CNAME `inez` → o valor que a Vercel mostrar (normalmente `cname.vercel-dns.com`).
 
 ### 4. App do Meta
-Siga `software/inez-guia-app-meta-v1.md` (projeto Lúdica). Depois cole `META_APP_ID` e `META_APP_SECRET` na Vercel e faça Redeploy.
+Siga `software/inez-guia-app-meta-v2.md` (projeto Lúdica). Depois cole `META_APP_ID` e `META_APP_SECRET` na Vercel e faça Redeploy.
 
 ## Desenvolvimento
 ```

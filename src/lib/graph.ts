@@ -8,7 +8,8 @@ import { SITE } from "./site";
  * Conexão com o Meta (app INEZ): login do Facebook, leitura de anúncios (ads_read) e do Instagram.
  * Só leitura: a INEZ nunca cria, muda ou pausa campanhas.
  */
-export const ESCOPOS = ["ads_read", "instagram_basic", "instagram_manage_insights", "pages_show_list", "pages_read_engagement"];
+// Fase 1: só leitura. Com META_CONFIG_ID, quem manda nas permissões é a configuração "INEZ leitura" no Meta.
+export const ESCOPOS = ["ads_read", "business_management", "instagram_basic", "instagram_manage_insights", "pages_show_list", "pages_read_engagement"];
 export const RETORNO = `${SITE}/api/meta/retorno`;
 
 export function metaConfigurado(): boolean {
