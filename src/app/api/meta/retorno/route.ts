@@ -23,18 +23,19 @@ export async function GET(req: NextRequest) {
     const { token, expira } = await trocarCodigo(q.get("code") ?? "");
     const eu = await graph<{ id: string; name?: string }>("me", token, { fields: "id,name" });
     const admin = adminClient();
-    // Um acesso por pessoa: o novo substitui o antigo (as conexões que usavam o antigo passam a usar o novo).
-    const { data: velhos } = await admin.from("tokens_externos").select("id").eq("criado_por", s.uid).eq("rede", "meta_ads");
+    // Unified login: cada login gera um acesso (de sistema, sem validade) para o portfólio que a pessoa escolheu.
+    // Por isso um acesso novo NÃO substitui os antigos: conexões de outros artistas continuam com o acesso delas.
     const { data: novo, error } = await admin
       .from("tokens_externos")
       .insert({ conta_id: artista.conta_id, rede: "meta_ads", usuario_externo: `${eu.name ?? ""} (${eu.id})`, token, expira_em: expira?.toISOString() ?? null, criado_por: s.uid })
       .select("id")
       .single();
     if (error || !novo) return destino("erro=salvar");
-    const ids = (velhos ?? []).map((v) => v.id);
-    if (ids.length) {
-      await admin.from("conexoes").update({ token_id: novo.id, estado: "conectada", erro: "" }).in("token_id", ids);
-      await admin.from("tokens_externos").delete().in("id", ids);
+    // Limpa acessos desta pessoa que nenhuma conexão usa mais.
+    const { data: velhos } = await admin.from("tokens_externos").select("id").eq("criado_por", s.uid).eq("rede", "meta_ads").neq("id", novo.id);
+    for (const v of velhos ?? []) {
+      const { count } = await admin.from("conexoes").select("id", { count: "exact", head: true }).eq("token_id", v.id);
+      if (!count) await admin.from("tokens_externos").delete().eq("id", v.id);
     }
     return destino("ok=1");
   } catch (e) {

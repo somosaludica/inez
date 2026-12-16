@@ -118,10 +118,27 @@ export async function tokenDoUsuario(admin: SupabaseClient, uid: string) {
 export type ContaAnuncio = { id: string; account_id: string; name: string; account_status: number; currency: string };
 export type PaginaIg = { id: string; name: string; instagram_business_account?: { id: string; username?: string; followers_count?: number; profile_picture_url?: string } };
 
+/**
+ * Contas que o acesso enxerga. No Unified login o acesso é de um usuário de sistema do portfólio do cliente,
+ * então as contas vêm de "assigned_*"; os caminhos antigos (login do Facebook com página) ficam como reserva.
+ */
 export async function listarContas(token: string) {
-  const [anuncios, paginas] = await Promise.all([
-    todas<ContaAnuncio>("me/adaccounts", token, { fields: "id,account_id,name,account_status,currency", limit: "100" }).catch(() => [] as ContaAnuncio[]),
+  const tentar = async <T>(caminhos: [string, Record<string, string>][]): Promise<T[]> => {
+    for (const [c, p] of caminhos) {
+      const r = await todas<T>(c, token, p).catch(() => null);
+      if (r && r.length) return r;
+    }
+    return [];
+  };
+  const camposAd = { fields: "id,account_id,name,account_status,currency", limit: "100" };
+  const camposIg = { fields: "id,username,followers_count,profile_picture_url", limit: "100" };
+  const [anuncios, igDireto, paginas] = await Promise.all([
+    tentar<ContaAnuncio>([["me/assigned_ad_accounts", camposAd], ["me/adaccounts", camposAd]]),
+    tentar<{ id: string; username?: string; followers_count?: number }>([["me/assigned_instagram_accounts", camposIg], ["me/instagram_accounts", camposIg]]),
     todas<PaginaIg>("me/accounts", token, { fields: "id,name,instagram_business_account{id,username,followers_count,profile_picture_url}", limit: "100" }).catch(() => [] as PaginaIg[]),
   ]);
-  return { anuncios, instagram: paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! })) };
+  const instagram = igDireto.length
+    ? igDireto.map((i) => ({ pagina: "", ...i }))
+    : paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! }));
+  return { anuncios, instagram };
 }

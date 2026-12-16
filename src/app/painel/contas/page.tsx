@@ -50,7 +50,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
               <small>
                 {token
                   ? `conectado como ${token.usuario_externo}${token.expira_em ? ` · renove até ${dataHora(token.expira_em)}` : ""}`
-                  : "entre com o Facebook que administra a conta de anúncios e a página ligada ao Instagram"}
+                  : "entre com o Instagram ou o Facebook e escolha o portfólio, a conta do Instagram e a conta de anúncios do artista"}
               </small>
             </h2>
             {expiraLogo ? <span className="chip chip--quente">renove o acesso</span> : token ? <span className="chip chip--ok">ok</span> : null}
@@ -103,7 +103,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
           <div className="cabeca">
             <h2>
               Instagram
-              <small>seguidores, alcance dos posts e gênero e idade de quem segue. Precisa ser conta profissional ligada a uma página.</small>
+              <small>seguidores, alcance dos posts e gênero e idade de quem segue. Precisa ser conta profissional (Business ou Creator).</small>
             </h2>
             {ig ? <span className={`chip ${ig.estado === "conectada" ? "chip--ok" : "chip--ruim"}`}>{ESTADO[ig.estado]}</span> : null}
           </div>
@@ -122,7 +122,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
                   <option value="">— nenhuma —</option>
                   {opcoes.instagram.map((c) => (
                     <option key={c.id} value={`${c.id}|@${c.username ?? c.id}`}>
-                      @{c.username ?? c.id} · página {c.pagina}
+                      @{c.username ?? c.id}{c.pagina ? ` · página ${c.pagina}` : ""}
                     </option>
                   ))}
                 </select>
