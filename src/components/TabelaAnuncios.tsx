@@ -76,7 +76,12 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
     .sort(comparar);
 
   const total = lista.reduce((t, g) => ({ gasto: t.gasto + g.gasto, impressoes: t.impressoes + g.impressoes, cliques: t.cliques + g.cliques, conversoes: t.conversoes + g.conversoes }), { gasto: 0, impressoes: 0, cliques: 0, conversoes: 0 });
-  const custo = (g: number, c: number) => (c > 0 && Number.isFinite(divisao(g, c)) ? brl(divisao(g, c)) : "—");
+  // Alcance e impressões custam frações de centavo por unidade: o custo é mostrado por mil, como no Gerenciador.
+  const porMil = (evento?: string) => evento === "alcance" || evento === "impressões";
+  const custo = (g: number, c: number, evento?: string) => {
+    if (!(c > 0) || !Number.isFinite(divisao(g, c))) return "—";
+    return porMil(evento) ? `${brl((g / c) * 1000)} por mil` : brl(divisao(g, c));
+  };
   const alternar = (c: string) =>
     setAbertas((antes) => {
       const d = new Set(antes);
@@ -134,7 +139,7 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
                   {g.misto ? "vários" : n(g.resultado)}
                   <span className="mudo" style={{ display: "block", fontSize: 12, fontWeight: 400 }}>{g.eventos.length ? g.eventos.join(", ") : "conversões"}</span>
                 </td>
-                <td className="num">{g.misto ? "—" : custo(g.gasto, g.resultado)}</td>
+                <td className="num">{g.misto ? "—" : custo(g.gasto, g.resultado, g.eventos[0])}</td>
               </tr>
               {aberta
                 ? g.itens.map((a) => (
@@ -147,7 +152,7 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
                         {n(a.resultado)}
                         {nomeEvento(extras[a.id]?.evento) ? <span className="mudo" style={{ display: "block", fontSize: 12 }}>{nomeEvento(extras[a.id]?.evento)}</span> : null}
                       </td>
-                      <td className="num">{custo(a.gasto, a.resultado)}</td>
+                      <td className="num">{custo(a.gasto, a.resultado, nomeEvento(extras[a.id]?.evento))}</td>
                     </tr>
                   ))
                 : null}
