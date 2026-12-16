@@ -18,7 +18,7 @@
   }
   function clean(v) {
     v = String(v || '').toLowerCase();
-    try { v = v.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {}
+    try { v = v.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) {}
     return v.replace(/[^a-z0-9_-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 64);
   }
   (function () {
@@ -111,6 +111,18 @@
   }, 500);
 
   var clicked = false, away = false, last = null;
+  // Computador: o player abre em aba nova e a tela de retorno aparece logo; no celular, mesma aba (é o que abre o app).
+  var desktop = false;
+  try {
+    // iPad novo se apresenta como Mac: o toque denuncia.
+    desktop = !/Mobi|Android|iPhone|iPad|iPod|FBAN|FBAV|Instagram|TikTok/i.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  } catch (e) {}
+  if (desktop) {
+    document.querySelectorAll('[data-ines-go]').forEach(function (a) {
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener');
+    });
+  }
   document.querySelectorAll('[data-ines-go]').forEach(function (a) {
     a.addEventListener('click', function () {
       human();
@@ -126,6 +138,7 @@
         last = { platform: platform, label: a.getAttribute('data-label') || '' };
         clicked = true;
         away = false;
+        if (desktop && C.retorno) { setTimeout(showBack, 700); }
       }
     });
   });
