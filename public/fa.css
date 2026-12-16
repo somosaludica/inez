@@ -360,4 +360,11 @@ img { display: block; max-width: 100%; }
 .ines-row { transition: color .25s ease; }
 .ines-row:hover, .ines-row:focus-visible, .ines-row:active { color: var(--on-accent, var(--paper)); }
 .ines-row:hover .ines-chev, .ines-row:focus-visible .ines-chev, .ines-row:active .ines-chev { color: var(--on-accent, var(--paper)); }
-.ines-row__name img { display: block; height: 28px; width: auto; max-width: 180px; object-fit: contain; }
+/* Logos oficiais: altura vem do arquivo de configuração; nada é redesenhado. */
+.ines-row__name { display: flex; align-items: center; }
+.ines-logo { display: block; width: auto; max-width: min(220px, 60vw); object-fit: contain; }
+.ines-logo--escuro { display: none; }
+/* Destaque claro (ex.: branco) no hover: logo branco vira a versão preta / escura oficial. */
+[data-destaque="claro"] .ines-row:is(:hover, :focus-visible, :active) .ines-logo--mono { filter: brightness(0); }
+[data-destaque="claro"] .ines-row:is(:hover, :focus-visible, :active) .ines-logo--claro { display: none; }
+[data-destaque="claro"] .ines-row:is(:hover, :focus-visible, :active) .ines-logo--escuro { display: block; }

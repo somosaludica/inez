@@ -12,10 +12,19 @@ export const PLATAFORMAS = {
 export type ChavePlataforma = keyof typeof PLATAFORMAS;
 
 /**
- * Logos oficiais (arquivos do kit de marca de cada plataforma, enviados pela Lúdica) em public/plataformas/.
- * Plataforma sem arquivo aparece pelo nome, em texto. Não desenhar logo de terceiro.
+ * Logos oficiais (kits de marca de cada plataforma) em public/plataformas/. Origem de cada arquivo: docs/logos-plataformas.md.
+ * Plataforma sem arquivo aparece pelo nome, em texto. Não desenhar nem editar logo de terceiro.
+ * - altura: altura na página, em px (selos precisam de no mínimo 30 px pela regra da Apple; usamos 36).
+ * - escuro: versão para quando o botão fica preenchido por um destaque claro.
+ * - mono: logo branco de uma cor só; sobre destaque claro vira preto (versão preta oficial da marca).
+ * - selo: arte com fundo próprio (funciona em qualquer cor de destaque).
  */
-export const LOGOS: Partial<Record<ChavePlataforma, string>> = {};
+export type Logo = { src: string; altura: number; escuro?: string; mono?: boolean; selo?: boolean };
+export const LOGOS: Partial<Record<ChavePlataforma, Logo>> = {
+  spotify: { src: "/plataformas/spotify.svg", altura: 30, mono: true },
+  youtube: { src: "/plataformas/youtube.png", altura: 24, escuro: "/plataformas/youtube-escuro.png" },
+  "youtube-music": { src: "/plataformas/youtube-music.svg", altura: 36, selo: true },
+};
 
 export type PlataformaDoLink = { chave: string; url: string; auto?: boolean; ativo?: boolean };
 

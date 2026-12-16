@@ -40,6 +40,19 @@ export async function generateViewport({ params }: Props): Promise<Viewport> {
   return { themeColor: d?.artista.cor_painel ?? "#111111", width: "device-width", initialScale: 1, viewportFit: "cover" };
 }
 
+function NomeOuLogo({ chave }: { chave: string }) {
+  const logo = LOGOS[chave as ChavePlataforma];
+  const nome = nomePlataforma(chave);
+  if (!logo) return <>{nome}</>;
+  const cls = `ines-logo${logo.mono ? " ines-logo--mono" : ""}${logo.selo ? " ines-logo--selo" : ""}`;
+  return (
+    <>
+      <img className={`${cls}${logo.escuro ? " ines-logo--claro" : ""}`} src={logo.src} alt={nome} style={{ height: logo.altura }} />
+      {logo.escuro ? <img className="ines-logo ines-logo--escuro" src={logo.escuro} alt="" aria-hidden="true" style={{ height: logo.altura }} /> : null}
+    </>
+  );
+}
+
 export default async function PaginaDoFa({ params }: Props) {
   const d = await dados(params);
   if (!d) notFound();
@@ -90,7 +103,7 @@ export default async function PaginaDoFa({ params }: Props) {
           }}
         />
       ) : null}
-      <main className="ines" data-ines-main>
+      <main className="ines" data-ines-main data-destaque={corDoTexto(artista.cor_destaque) === "#0b0b0b" ? "claro" : "escuro"}>
         <section className="ines-stage">
           {link.capa_url ? (
             <>
@@ -118,7 +131,7 @@ export default async function PaginaDoFa({ params }: Props) {
                   <li key={p.chave} style={{ ["--i" as string]: i }}>
                     <a className="ines-row" href={ir(p.chave)} rel="noopener" aria-label={`ouvir no ${nomePlataforma(p.chave)}`} data-ines-go data-platform={p.chave} data-label={nomePlataforma(p.chave)}>
                       <span className="ines-row__name">
-                        {LOGOS[p.chave as ChavePlataforma] ? <img src={LOGOS[p.chave as ChavePlataforma]} alt={nomePlataforma(p.chave)} height={28} /> : nomePlataforma(p.chave)}
+                        <NomeOuLogo chave={p.chave} />
                       </span>
                       <span className="ines-row__cta">
                         ouvir <span className="ines-chev" aria-hidden="true">&gt;&gt;&gt;</span>
