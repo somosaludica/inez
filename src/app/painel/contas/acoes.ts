@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { tokenDoUsuario } from "@/lib/graph";
+import { lerContaAnuncio, tokenDoUsuario } from "@/lib/graph";
 import { sincronizar } from "@/lib/sincronizar";
 
 type Retorno = { ok: boolean; msg: string };
@@ -17,10 +17,23 @@ export async function escolherConta(_: Retorno | null, form: FormData): Promise<
   const { data: pode } = await s.supabase.rpc("pode_ver_artista", { a: s.atual.id });
   if (!pode) return { ok: false, msg: "sem permissão" };
 
-  const valor = String(form.get("conta") ?? "");
+  const admin = adminClient();
+  let valor = String(form.get("conta") ?? "");
+  // Reserva: número da conta digitado. Só vale se o acesso do Meta consegue ler essa conta.
+  const numero = String(form.get("numero") ?? "").replace(/\D/g, "");
+  if (rede === "meta_ads" && numero) {
+    if (!/^\d{5,25}$/.test(numero)) return { ok: false, msg: "Número da conta inválido." };
+    const tk = await tokenDoUsuario(admin, s.uid);
+    if (!tk) return { ok: false, msg: "Conecte com o Facebook primeiro." };
+    try {
+      const c = await lerContaAnuncio(tk.token, numero);
+      valor = `${c.id}|${c.name}`;
+    } catch (e) {
+      return { ok: false, msg: `O Meta não deixou ler essa conta com este acesso: ${e instanceof Error ? e.message : "erro"}` };
+    }
+  }
   const [externo, ...resto] = valor.split("|");
   const nome = resto.join("|").slice(0, 120);
-  const admin = adminClient();
   if (!externo) {
     await admin.from("conexoes").update({ estado: "desconectada", externo_id: "", token_id: null }).eq("artista_id", s.atual.id).eq("rede", rede);
     revalidatePath("/painel/contas");

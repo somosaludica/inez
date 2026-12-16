@@ -94,12 +94,18 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
                   ))}
                 </select>
               </label>
+              {!opcoes.anuncios.length ? (
+                <label className="campo">
+                  <span>ou o número da conta de anúncios (está no Gerenciador de Anúncios)</span>
+                  <input name="numero" inputMode="numeric" placeholder="ex.: 1234567890123456" autoComplete="off" />
+                </label>
+              ) : null}
             </Formulario>
           ) : null}
           {PODE.operar(s.papel) && opcoes && !opcoes.anuncios.length ? (
             <p className="aviso aviso--ruim" style={{ marginTop: 12, fontSize: 13 }}>
-              Nenhuma conta de anúncios veio no acesso. Clique em &quot;renovar acesso&quot; e, na tela do Meta, marque a conta de anúncios de {s.atual.nome}.
-              {opcoes.avisos.length ? <span style={{ display: "block", marginTop: 6, opacity: 0.8 }}>Resposta do Meta: {opcoes.avisos.slice(0, 3).join(" · ")}</span> : null}
+              O Meta não listou a conta de anúncios neste acesso. Digite acima o número da conta de {s.atual.nome} e salve: a INEZ confere com o Meta se pode ler.
+              {opcoes.avisos.length ? <span style={{ display: "block", marginTop: 6, opacity: 0.8 }}>Resposta do Meta: {opcoes.avisos.slice(0, 5).join(" · ")}</span> : null}
             </p>
           ) : null}
           {!PODE.operar(s.papel) ? (

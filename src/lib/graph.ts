@@ -132,14 +132,20 @@ export async function listarContas(token: string) {
 
   let idsAd: string[] = [];
   let idsIg: string[] = [];
+  let resumo = "";
   try {
     const appToken = `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`;
     const r = await fetch(`https://graph.facebook.com/${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
-    const j = (await r.json()) as { data?: { granular_scopes?: { scope: string; target_ids?: string[] }[] }; error?: { message?: string } };
+    const j = (await r.json()) as { data?: { type?: string; scopes?: string[]; granular_scopes?: { scope: string; target_ids?: string[] }[] }; error?: { message?: string } };
     if (j.error) avisos.push(`debug_token: ${j.error.message}`);
     for (const g of j.data?.granular_scopes ?? []) {
       if (g.scope === "ads_read" || g.scope === "ads_management") idsAd.push(...(g.target_ids ?? []));
       if (g.scope === "instagram_basic" || g.scope === "instagram_manage_insights") idsIg.push(...(g.target_ids ?? []));
+    }
+    // Diagnóstico (sem segredo): tipo do acesso, permissões e quantos ativos cada uma cobre.
+    if (j.data) {
+      const gran = (j.data.granular_scopes ?? []).map((g) => `${g.scope}=${g.target_ids ? g.target_ids.length : "todos"}`).join(", ");
+      resumo = `acesso ${j.data.type ?? "?"} · permissões: ${(j.data.scopes ?? []).join(", ") || "nenhuma"} · ativos: ${gran || "nenhum"}`;
     }
   } catch (e) {
     avisos.push(`debug_token: ${e instanceof Error ? e.message : "erro"}`);
@@ -177,7 +183,16 @@ export async function listarContas(token: string) {
     }
     return [];
   };
-  if (!anuncios.length) anuncios.push(...(await tentar<ContaAnuncio>([["me/assigned_ad_accounts", camposAd], ["me/adaccounts", camposAd]])));
+  if (!anuncios.length) {
+    // Acesso de usuário de sistema: "me" nem sempre aceita as listas; tenta pelo id dele e pelo portfólio do cliente.
+    const eu = await graph<{ id?: string; client_business_id?: string }>("me", token, { fields: "id,client_business_id" }).catch(() => ({}) as { id?: string; client_business_id?: string });
+    const caminhos: [string, string][] = [];
+    if (eu.id) caminhos.push([`${eu.id}/assigned_ad_accounts`, camposAd]);
+    if (eu.client_business_id) caminhos.push([`${eu.client_business_id}/owned_ad_accounts`, camposAd], [`${eu.client_business_id}/client_ad_accounts`, camposAd]);
+    caminhos.push(["me/assigned_ad_accounts", camposAd], ["me/adaccounts", camposAd]);
+    anuncios.push(...(await tentar<ContaAnuncio>(caminhos)));
+    if (!anuncios.length && resumo) avisos.unshift(resumo);
+  }
   if (!instagram.length) {
     const ig = await tentar<{ id: string; username?: string; followers_count?: number }>([["me/assigned_instagram_accounts", camposIg], ["me/instagram_accounts", camposIg]]);
     instagram.push(...ig.map((i) => ({ pagina: "", ...i })));
@@ -187,4 +202,9 @@ export async function listarContas(token: string) {
     instagram.push(...paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! })));
   }
   return { anuncios, instagram, avisos };
+}
+
+/** Confere uma conta de anúncios pelo número: só passa se este acesso consegue ler a conta. */
+export async function lerContaAnuncio(token: string, numero: string): Promise<ContaAnuncio> {
+  return graph<ContaAnuncio>(`act_${numero}`, token, { fields: "id,account_id,name,account_status,currency" });
 }
