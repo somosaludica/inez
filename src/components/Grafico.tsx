@@ -2,14 +2,14 @@
 
 import { useId, useState } from "react";
 
-type Serie = { nome: string; cor: string; valores: number[]; formato?: "int" | "brl" };
+type Serie = { nome: string; cor: string; valores: number[]; formato?: "int" | "brl"; eixo?: "a" | "b" };
 
 const fInt = new Intl.NumberFormat("pt-BR");
 const fBrl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
 /**
  * Linhas com dica ao passar o mouse (ou tocar): mostra o dia e os números de cada linha.
- * Cada linha usa a própria escala (normalizada), porque visitas e reais não cabem no mesmo eixo.
+ * Contagens dividem a mesma escala (eixo "a"); reais usam a sua (eixo "b"), porque não cabem no mesmo eixo.
  */
 export function Grafico({ rotulos, series, altura = 240 }: { rotulos: string[]; series: Serie[]; altura?: number }) {
   const [i, setI] = useState<number | null>(null);
@@ -18,8 +18,9 @@ export function Grafico({ rotulos, series, altura = 240 }: { rotulos: string[]; 
   const H = 300;
   const n = rotulos.length;
   const x = (k: number) => (n <= 1 ? W / 2 : (k / (n - 1)) * W);
+  const maxEixo = (e: "a" | "b") => Math.max(1, ...series.filter((x) => (x.eixo ?? "a") === e).flatMap((x) => x.valores));
   const caminhos = series.map((s) => {
-    const max = Math.max(1, ...s.valores);
+    const max = maxEixo(s.eixo ?? "a");
     const y = (v: number) => H - 12 - (v / max) * (H - 36);
     return { ...s, d: s.valores.map((v, k) => `${k ? "L" : "M"}${x(k).toFixed(1)},${y(v).toFixed(1)}`).join(" "), y };
   });
@@ -54,16 +55,16 @@ export function Grafico({ rotulos, series, altura = 240 }: { rotulos: string[]; 
         >
           <title id={`${id}-t`}>{series.map((s) => `${s.nome}: ${fmt(s, s.valores.reduce((a, b) => a + b, 0))} no período`).join("; ")}</title>
           {[0.25, 0.5, 0.75].map((f) => (
-            <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} stroke="var(--line)" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+            <line key={f} x1="0" x2={W} y1={H * f} y2={H * f} style={{ stroke: "var(--line)" }} strokeWidth="1" vectorEffect="non-scaling-stroke" />
           ))}
           {caminhos.map((c) => (
-            <path key={c.nome} d={c.d} fill="none" stroke={c.cor} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path key={c.nome} d={c.d} fill="none" style={{ stroke: c.cor }} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           ))}
           {i !== null ? (
             <>
-              <line x1={x(i)} x2={x(i)} y1="0" y2={H} stroke="var(--mute)" strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+              <line x1={x(i)} x2={x(i)} y1="0" y2={H} style={{ stroke: "var(--mute)" }} strokeWidth="1" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
               {caminhos.map((c) => (
-                <circle key={c.nome} cx={x(i)} cy={c.y(c.valores[i])} r="5" fill={c.cor} stroke="var(--solid)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+                <circle key={c.nome} cx={x(i)} cy={c.y(c.valores[i])} r="5" style={{ fill: c.cor, stroke: "var(--solid)" }} strokeWidth="2" vectorEffect="non-scaling-stroke" />
               ))}
             </>
           ) : null}

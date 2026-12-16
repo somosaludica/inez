@@ -36,7 +36,7 @@ export default function Entrar() {
       setEstado({ tipo: "erro", msg });
       return;
     }
-    location.replace("/painel");
+    location.replace("/bem-vindo");
   }
 
   async function receberLink() {

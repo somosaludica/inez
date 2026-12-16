@@ -34,7 +34,7 @@ export default function Confirmar() {
         setErro(falha);
         return;
       }
-      location.replace(tipo === "invite" || tipo === "recovery" ? "/painel/conta?senha=1" : "/painel");
+      location.replace(tipo === "invite" || tipo === "recovery" ? "/painel/conta?senha=1" : "/bem-vindo");
     })();
   }, []);
   return (
