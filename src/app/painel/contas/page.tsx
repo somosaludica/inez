@@ -95,7 +95,14 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
                 </select>
               </label>
             </Formulario>
-          ) : !PODE.operar(s.papel) ? (
+          ) : null}
+          {PODE.operar(s.papel) && opcoes && !opcoes.anuncios.length ? (
+            <p className="aviso aviso--ruim" style={{ marginTop: 12, fontSize: 13 }}>
+              Nenhuma conta de anúncios veio no acesso. Clique em &quot;renovar acesso&quot; e, na tela do Meta, marque a conta de anúncios de {s.atual.nome}.
+              {opcoes.avisos.length ? <span style={{ display: "block", marginTop: 6, opacity: 0.8 }}>Resposta do Meta: {opcoes.avisos.slice(0, 3).join(" · ")}</span> : null}
+            </p>
+          ) : null}
+          {!PODE.operar(s.papel) ? (
             <p className="rotulo">A equipe da Lúdica liga a conta de anúncios.</p>
           ) : null}
         </section>

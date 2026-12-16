@@ -119,26 +119,72 @@ export type ContaAnuncio = { id: string; account_id: string; name: string; accou
 export type PaginaIg = { id: string; name: string; instagram_business_account?: { id: string; username?: string; followers_count?: number; profile_picture_url?: string } };
 
 /**
- * Contas que o acesso enxerga. No Unified login o acesso é de um usuário de sistema do portfólio do cliente,
- * então as contas vêm de "assigned_*"; os caminhos antigos (login do Facebook com página) ficam como reserva.
+ * Contas que o acesso enxerga.
+ * 1º caminho: as contas que a pessoa autorizou no login, lidas do próprio acesso (debug_token → granular_scopes).
+ *    Funciona com o acesso de usuário de sistema do Unified login sem pedir business_management.
+ * 2º caminho (reserva): assigned_* e os caminhos antigos do login do Facebook com página.
+ * Erros do Meta voltam em "avisos" para a tela mostrar.
  */
 export async function listarContas(token: string) {
-  const tentar = async <T>(caminhos: [string, Record<string, string>][]): Promise<T[]> => {
-    for (const [c, p] of caminhos) {
-      const r = await todas<T>(c, token, p).catch(() => null);
-      if (r && r.length) return r;
+  const avisos: string[] = [];
+  const camposAd = "id,account_id,name,account_status,currency";
+  const camposIg = "id,username,followers_count,profile_picture_url";
+
+  let idsAd: string[] = [];
+  let idsIg: string[] = [];
+  try {
+    const appToken = `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`;
+    const r = await fetch(`https://graph.facebook.com/${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    const j = (await r.json()) as { data?: { granular_scopes?: { scope: string; target_ids?: string[] }[] }; error?: { message?: string } };
+    if (j.error) avisos.push(`debug_token: ${j.error.message}`);
+    for (const g of j.data?.granular_scopes ?? []) {
+      if (g.scope === "ads_read" || g.scope === "ads_management") idsAd.push(...(g.target_ids ?? []));
+      if (g.scope === "instagram_basic" || g.scope === "instagram_manage_insights") idsIg.push(...(g.target_ids ?? []));
+    }
+  } catch (e) {
+    avisos.push(`debug_token: ${e instanceof Error ? e.message : "erro"}`);
+  }
+  idsAd = [...new Set(idsAd)];
+  idsIg = [...new Set(idsIg)];
+
+  const anuncios: ContaAnuncio[] = [];
+  for (const id of idsAd) {
+    const act = id.startsWith("act_") ? id : `act_${id}`;
+    try {
+      anuncios.push(await graph<ContaAnuncio>(act, token, { fields: camposAd }));
+    } catch (e) {
+      avisos.push(`conta ${act}: ${e instanceof Error ? e.message : "erro"}`);
+    }
+  }
+  const instagram: { id: string; username?: string; followers_count?: number; pagina: string }[] = [];
+  for (const id of idsIg) {
+    try {
+      instagram.push({ pagina: "", ...(await graph<{ id: string; username?: string; followers_count?: number }>(id, token, { fields: camposIg })) });
+    } catch (e) {
+      avisos.push(`instagram ${id}: ${e instanceof Error ? e.message : "erro"}`);
+    }
+  }
+
+  // Reserva: caminhos de listagem.
+  const tentar = async <T>(caminhos: [string, string][]): Promise<T[]> => {
+    for (const [c, f] of caminhos) {
+      try {
+        const r = await todas<T>(c, token, { fields: f, limit: "100" });
+        if (r.length) return r;
+      } catch (e) {
+        avisos.push(`${c}: ${e instanceof Error ? e.message : "erro"}`);
+      }
     }
     return [];
   };
-  const camposAd = { fields: "id,account_id,name,account_status,currency", limit: "100" };
-  const camposIg = { fields: "id,username,followers_count,profile_picture_url", limit: "100" };
-  const [anuncios, igDireto, paginas] = await Promise.all([
-    tentar<ContaAnuncio>([["me/assigned_ad_accounts", camposAd], ["me/adaccounts", camposAd]]),
-    tentar<{ id: string; username?: string; followers_count?: number }>([["me/assigned_instagram_accounts", camposIg], ["me/instagram_accounts", camposIg]]),
-    todas<PaginaIg>("me/accounts", token, { fields: "id,name,instagram_business_account{id,username,followers_count,profile_picture_url}", limit: "100" }).catch(() => [] as PaginaIg[]),
-  ]);
-  const instagram = igDireto.length
-    ? igDireto.map((i) => ({ pagina: "", ...i }))
-    : paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! }));
-  return { anuncios, instagram };
+  if (!anuncios.length) anuncios.push(...(await tentar<ContaAnuncio>([["me/assigned_ad_accounts", camposAd], ["me/adaccounts", camposAd]])));
+  if (!instagram.length) {
+    const ig = await tentar<{ id: string; username?: string; followers_count?: number }>([["me/assigned_instagram_accounts", camposIg], ["me/instagram_accounts", camposIg]]);
+    instagram.push(...ig.map((i) => ({ pagina: "", ...i })));
+  }
+  if (!instagram.length) {
+    const paginas = await todas<PaginaIg>("me/accounts", token, { fields: "id,name,instagram_business_account{id,username,followers_count,profile_picture_url}", limit: "100" }).catch(() => [] as PaginaIg[]);
+    instagram.push(...paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! })));
+  }
+  return { anuncios, instagram, avisos };
 }
