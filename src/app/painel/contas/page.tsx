@@ -1,6 +1,6 @@
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { listarContas, metaConfigurado, tokenDoUsuario } from "@/lib/graph";
+import { listarContas, metaConfigurado, tokensDoUsuario } from "@/lib/graph";
 import { dataHora } from "@/lib/formato";
 import { Formulario } from "@/components/Formulario";
 import { escolherConta, lerAgora } from "./acoes";
@@ -23,8 +23,17 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
   const { data: conexoes } = await s.supabase.from("conexoes").select("rede, externo_id, nome, estado, ultima_leitura, erro").eq("artista_id", s.atual.id);
   const de = (rede: string) => (conexoes ?? []).find((c) => c.rede === rede && c.externo_id);
   const admin = adminClient();
-  const token = metaConfigurado() ? await tokenDoUsuario(admin, s.uid) : null;
-  const opcoes = token ? await listarContas(token.token).catch(() => null) : null;
+  const tokens = metaConfigurado() ? await tokensDoUsuario(admin, s.uid) : [];
+  const token = tokens[0] ?? null;
+  // Junta o que cada acesso enxerga: o login do Instagram e o login dos anúncios são separados.
+  const listas = await Promise.all(tokens.map((t) => listarContas(t.token).catch(() => null)));
+  const opcoes = token
+    ? {
+        anuncios: [...new Map(listas.flatMap((l) => l?.anuncios ?? []).map((c) => [c.id, c])).values()],
+        instagram: [...new Map(listas.flatMap((l) => l?.instagram ?? []).map((c) => [c.id, c])).values()],
+        avisos: listas.flatMap((l) => l?.avisos ?? []).filter((a) => a.startsWith("acesso ")),
+      }
+    : null;
   const expiraLogo = token?.expira_em && new Date(token.expira_em).getTime() - Date.now() < 10 * 86400_000;
   const anuncios = de("meta_ads");
   const ig = de("instagram");
@@ -46,19 +55,26 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
         <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
           <div className="cabeca">
             <h2>
-              Login do Facebook
+              Login do Meta
               <small>
                 {token
                   ? `conectado como ${token.usuario_externo}${token.expira_em ? ` · renove até ${dataHora(token.expira_em)}` : ""}`
-                  : "entre com o Instagram ou o Facebook e escolha o portfólio, a conta do Instagram e a conta de anúncios do artista"}
+                  : "são dois logins: um para o Instagram do artista e outro para a conta de anúncios"}
               </small>
             </h2>
             {expiraLogo ? <span className="chip chip--quente">renove o acesso</span> : token ? <span className="chip chip--ok">ok</span> : null}
           </div>
           {metaConfigurado() ? (
-            <a className={`pilula ${token ? "" : "pilula--cheia"}`} href="/api/meta/conectar">
-              {token ? "renovar acesso" : "conectar com o Facebook"}
-            </a>
+            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+              <a className={`pilula ${token ? "" : "pilula--cheia"}`} href="/api/meta/conectar">
+                {token ? "reconectar Instagram" : "conectar Instagram"}
+              </a>
+              {PODE.operar(s.papel) ? (
+                <a className="pilula" href="/api/meta/conectar?tipo=anuncios">
+                  conectar anúncios
+                </a>
+              ) : null}
+            </div>
           ) : (
             <p className="aviso">{ERROS.app}</p>
           )}
@@ -104,7 +120,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
           ) : null}
           {PODE.operar(s.papel) && opcoes && !opcoes.anuncios.length ? (
             <p className="aviso aviso--ruim" style={{ marginTop: 12, fontSize: 13 }}>
-              O Meta não listou a conta de anúncios neste acesso. Digite acima o número da conta de {s.atual.nome} e salve: a INEZ confere com o Meta se pode ler.
+              Nenhuma conta de anúncios veio no acesso. Clique em &quot;conectar anúncios&quot; acima e escolha a conta de {s.atual.nome}. Se já conectou, digite o número da conta e salve.
               {opcoes.avisos.length ? <span style={{ display: "block", marginTop: 6, opacity: 0.8 }}>Resposta do Meta: {opcoes.avisos.slice(0, 5).join(" · ")}</span> : null}
             </p>
           ) : null}

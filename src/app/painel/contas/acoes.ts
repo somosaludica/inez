@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { lerContaAnuncio, tokenDoUsuario } from "@/lib/graph";
+import { graph, lerContaAnuncio, tokensDoUsuario } from "@/lib/graph";
 import { sincronizar } from "@/lib/sincronizar";
 
 type Retorno = { ok: boolean; msg: string };
@@ -21,16 +21,23 @@ export async function escolherConta(_: Retorno | null, form: FormData): Promise<
   let valor = String(form.get("conta") ?? "");
   // Reserva: número da conta digitado. Só vale se o acesso do Meta consegue ler essa conta.
   const numero = String(form.get("numero") ?? "").replace(/\D/g, "");
+  const tokens = await tokensDoUsuario(admin, s.uid);
   if (rede === "meta_ads" && numero) {
     if (!/^\d{5,25}$/.test(numero)) return { ok: false, msg: "Número da conta inválido." };
-    const tk = await tokenDoUsuario(admin, s.uid);
-    if (!tk) return { ok: false, msg: "Conecte com o Facebook primeiro." };
-    try {
-      const c = await lerContaAnuncio(tk.token, numero);
-      valor = `${c.id}|${c.name}`;
-    } catch (e) {
-      return { ok: false, msg: `O Meta não deixou ler essa conta com este acesso: ${e instanceof Error ? e.message : "erro"}` };
+    if (!tokens.length) return { ok: false, msg: "Conecte os anúncios primeiro." };
+    let erro = "erro";
+    let achou = false;
+    for (const tk of tokens) {
+      try {
+        const c = await lerContaAnuncio(tk.token, numero);
+        valor = `${c.id}|${c.name}`;
+        achou = true;
+        break;
+      } catch (e) {
+        erro = e instanceof Error ? e.message : "erro";
+      }
     }
+    if (!achou) return { ok: false, msg: `O Meta não deixou ler essa conta com este acesso: ${erro}` };
   }
   const [externo, ...resto] = valor.split("|");
   const nome = resto.join("|").slice(0, 120);
@@ -40,8 +47,16 @@ export async function escolherConta(_: Retorno | null, form: FormData): Promise<
     return { ok: true, msg: "Desligado." };
   }
   if (rede === "meta_ads" ? !/^act_\d{3,25}$/.test(externo) : !/^\d{5,25}$/.test(externo)) return { ok: false, msg: "conta inválida" };
-  const t = await tokenDoUsuario(admin, s.uid);
-  if (!t) return { ok: false, msg: "Conecte com o Facebook primeiro." };
+  // Usa o acesso que de fato consegue ler esta conta (o do Instagram não lê anúncios, e o contrário).
+  let t: (typeof tokens)[number] | null = null;
+  for (const tk of tokens) {
+    const leu = await graph(externo, tk.token, { fields: "id" }).then(() => true).catch(() => false);
+    if (leu) {
+      t = tk;
+      break;
+    }
+  }
+  if (!t) return { ok: false, msg: tokens.length ? "Nenhum acesso do Meta consegue ler essa conta. Conecte de novo." : "Conecte com o Facebook primeiro." };
   const { error } = await admin.from("conexoes").upsert(
     { artista_id: s.atual.id, rede, externo_id: externo, nome, estado: "conectada", token_id: t.id, conectada_por: s.uid, conectada_em: new Date().toISOString(), erro: "" },
     { onConflict: "artista_id,rede" },

@@ -40,9 +40,14 @@ export function lerState(state: string, nonce: string | undefined): { u: string;
   }
 }
 
-export function urlDoLogin(state: string): string {
+/** Configuração de login só de anúncios ("INEZ anuncios" no app do Meta). O ID não é segredo: vai na URL do login. */
+export const CONFIG_ANUNCIOS = process.env.META_CONFIG_ADS_ID ?? "1488786949300281";
+
+/** tipo "anuncios": login só da conta de anúncios (ads_read). Sem tipo: login do Instagram ("INEZ leitura"). */
+export function urlDoLogin(state: string, tipo?: string): string {
   const q = new URLSearchParams({ client_id: process.env.META_APP_ID!, redirect_uri: RETORNO, state, response_type: "code" });
-  if (process.env.META_CONFIG_ID) q.set("config_id", process.env.META_CONFIG_ID);
+  if (tipo === "anuncios" && CONFIG_ANUNCIOS) q.set("config_id", CONFIG_ANUNCIOS);
+  else if (process.env.META_CONFIG_ID) q.set("config_id", process.env.META_CONFIG_ID);
   else q.set("scope", ESCOPOS.join(","));
   return `https://www.facebook.com/${GRAPH}/dialog/oauth?${q}`;
 }
@@ -113,6 +118,18 @@ export async function tokenDoUsuario(admin: SupabaseClient, uid: string) {
     .limit(1)
     .maybeSingle();
   return data;
+}
+
+/** Acessos recentes de quem está logado: um do Instagram e um dos anúncios, cada um do seu login. */
+export async function tokensDoUsuario(admin: SupabaseClient, uid: string) {
+  const { data } = await admin
+    .from("tokens_externos")
+    .select("id, token, expira_em, usuario_externo, criado_em")
+    .eq("criado_por", uid)
+    .eq("rede", "meta_ads")
+    .order("criado_em", { ascending: false })
+    .limit(4);
+  return data ?? [];
 }
 
 export type ContaAnuncio = { id: string; account_id: string; name: string; account_status: number; currency: string };
