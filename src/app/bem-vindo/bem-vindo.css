@@ -2,7 +2,7 @@
 .bv { container-type: inline-size; position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
   font-family: Poppins, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: #fff; background-color: #060e14;
   background-image: radial-gradient(#1b242d 1px, transparent 1px); background-size: 28px 28px; animation: bv-drift 6s linear infinite }
-.bv a { color: inherit }
+.bv :where(a) { color: inherit }
 .bv :focus-visible { outline: 2px solid #f3901f; outline-offset: 3px }
 .bv__topo { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 32px; padding: 22px clamp(20px, 4cqw, 56px) }
 .bv__marca { display: flex; align-items: baseline; gap: 10px }
@@ -22,8 +22,8 @@
 .bv__item p { margin: 0; font-size: clamp(15px, 1.3cqw, 18px); line-height: 1.5; text-wrap: balance; color: #c9d1d9 }
 .bv__item strong { font-weight: 600; color: #fff }
 .bv__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-top: 30px; animation: bv-rise 0.8s ease-out 2.4s both }
-.bv__entrar { display: inline-flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 32px; border-radius: 999px; background: #f3901f; color: #060e14 !important; font-size: 17px; font-weight: 600; text-decoration: none }
-.bv__depois { padding: 12px 0; font-size: 15px; color: #9aa4ad !important }
+.bv__entrar { display: inline-flex; align-items: center; gap: 14px; min-height: 60px; padding: 0 32px; border-radius: 999px; background: #f3901f; color: #060e14; font-size: 17px; font-weight: 600; text-decoration: none }
+.bv__depois { padding: 12px 0; font-size: 15px; color: #9aa4ad }
 .bv__esfera-caixa { flex: 1 1 380px; min-width: 0; display: flex; justify-content: center }
 .bv__esfera { position: relative; width: min(100%, 580px); aspect-ratio: 1 / 1; perspective: 1100px; transform-style: preserve-3d; --r: min(27cqw, 235px) }
 .bv__pontos { position: absolute; inset: 0; transform-style: preserve-3d; animation: bv-rock 11s ease-in-out infinite alternate }
