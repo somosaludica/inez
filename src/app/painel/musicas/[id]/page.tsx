@@ -5,6 +5,7 @@ import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { linkPublico } from "@/lib/site";
 import { PLATAFORMAS, type PlataformaDoLink } from "@/lib/plataformas";
 import { Copiar, Formulario } from "@/components/Formulario";
+import { CampoCapa, CampoPlataforma } from "@/components/CamposLink";
 import { apagarLink, buscarDeNovo, salvarLink } from "../acoes";
 
 export const metadata = { title: "Link" };
@@ -84,11 +85,8 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
                   <input name="slug" defaultValue={l.slug} required maxLength={80} pattern="[a-z0-9-]+" />
                   <small>Mudar quebra o link já divulgado.</small>
                 </label>
-                <label className="campo">
-                  <span>Capa (endereço https)</span>
-                  <input name="capa_url" defaultValue={l.capa_url ?? ""} inputMode="url" />
-                </label>
               </div>
+              <CampoCapa valor={l.capa_url ?? ""} titulo={l.titulo} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px" }}>
                 <label className="troca">
                   <input type="checkbox" name="no_ar" value="1" defaultChecked={l.no_ar} />
@@ -99,20 +97,18 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
                   <span>Pedir e-mail na volta do fã</span>
                 </label>
               </div>
-              <h3 style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 500 }}>Plataformas</h3>
+              <h3 style={{ margin: "8px 0 0", fontSize: 16, fontWeight: 500 }}>
+                Plataformas
+                <small className="mudo" style={{ display: "block", marginTop: 3, fontSize: 12, fontWeight: 400 }}>
+                  confira cada link em &quot;abrir&quot;; a caixa da direita mostra ou esconde a plataforma na página do fã
+                </small>
+              </h3>
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {Object.entries(PLATAFORMAS).map(([chave, nome]) => {
                   const p = plataformas.find((x) => x.chave === chave);
                   return (
-                    <div key={chave} style={{ display: "grid", gridTemplateColumns: "minmax(120px, 160px) minmax(0, 1fr) auto", gap: 12, alignItems: "center" }}>
-                      <span style={{ fontSize: 14 }}>
-                        {nome}
-                        {p?.auto && p.url ? <span className="chip" style={{ marginLeft: 6, fontSize: 11 }}>auto</span> : null}
-                      </span>
-                      <label className="campo">
-                        <span className="esconder">Link no {nome}</span>
-                        <input name={`url_${chave}`} defaultValue={p?.url ?? ""} inputMode="url" placeholder="https://…" />
-                      </label>
+                    <div key={chave} className="plataforma-linha" style={{ display: "grid", gridTemplateColumns: "minmax(110px, 150px) minmax(0, 1fr) auto auto", gap: 12, alignItems: "center" }}>
+                      <CampoPlataforma chave={chave} nome={nome} valor={p?.url ?? ""} auto={Boolean(p?.auto)} />
                       <label className="troca" title="Mostrar na página">
                         <input type="checkbox" name={`ativo_${chave}`} value="1" defaultChecked={p?.ativo !== false} />
                         <span className="esconder">Mostrar {nome} na página</span>

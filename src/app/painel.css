@@ -129,3 +129,4 @@
 .texto a { color: var(--text); text-underline-offset: 3px }
 .numero small { display: block; margin-top: 4px; font-size: 14px; font-weight: 400; letter-spacing: 0; line-height: 1.4; white-space: normal; text-wrap: balance }
 .tabela td:first-child, .tabela th:first-child { min-width: 170px }
+@container (max-width: 640px) { .plataforma-linha { grid-template-columns: minmax(0, 1fr) auto auto !important } .plataforma-linha > span:first-child { grid-column: 1 / -1 } }
