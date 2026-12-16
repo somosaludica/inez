@@ -49,14 +49,17 @@ export async function escolherConta(_: Retorno | null, form: FormData): Promise<
   if (rede === "meta_ads" ? !/^act_\d{3,25}$/.test(externo) : !/^\d{5,25}$/.test(externo)) return { ok: false, msg: "conta inválida" };
   // Usa o acesso que de fato consegue ler esta conta (o do Instagram não lê anúncios, e o contrário).
   let t: (typeof tokens)[number] | null = null;
-  for (const tk of tokens) {
-    const leu = await graph(externo, tk.token, { fields: "id" }).then(() => true).catch(() => false);
+  // O acesso colado à mão só serve para anúncios; para o Instagram valem só os acessos do login.
+  const candidatos = rede === "instagram" ? tokens.filter((x) => !x.usuario_externo.startsWith(MANUAL)) : tokens;
+  const campos = rede === "instagram" ? "id,username,followers_count" : "id,name";
+  for (const tk of candidatos) {
+    const leu = await graph(externo, tk.token, { fields: campos }).then(() => true).catch(() => false);
     if (leu) {
       t = tk;
       break;
     }
   }
-  if (!t) return { ok: false, msg: tokens.length ? "Nenhum acesso do Meta consegue ler essa conta. Conecte de novo." : "Conecte com o Facebook primeiro." };
+  if (!t) return { ok: false, msg: candidatos.length ? "Nenhum acesso do Meta consegue ler essa conta. Conecte de novo." : "Conecte com o Facebook primeiro." };
   const { error } = await admin.from("conexoes").upsert(
     { artista_id: s.atual.id, rede, externo_id: externo, nome, estado: "conectada", token_id: t.id, conectada_por: s.uid, conectada_em: new Date().toISOString(), erro: "" },
     { onConflict: "artista_id,rede" },
