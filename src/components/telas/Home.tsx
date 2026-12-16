@@ -135,7 +135,7 @@ export function HomeView({
         <Stat
           rotulo="Seguidores no Instagram"
           valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"}
-          chip={ganho != null ? undefined : r.ig.seguidores != null ? "variação aparece quando houver leitura de dias anteriores" : "Instagram não conectado"}
+          chip={ganho != null ? undefined : r.ig.seguidores != null ? "sem leitura anterior para comparar" : "Instagram não conectado"}
           delta={ganho != null ? { texto: `${ganho >= 0 ? "+" : ""}${n(ganho)} no período`, tom: ganho > 0 ? "bom" : ganho < 0 ? "ruim" : "neutro" } : undefined}
         />
       </div>
