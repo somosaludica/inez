@@ -7,6 +7,7 @@ import { PLATAFORMAS, type PlataformaDoLink } from "@/lib/plataformas";
 import { Copiar, Formulario } from "@/components/Formulario";
 import { CampoCapa, CampoPlataforma } from "@/components/CamposLink";
 import { apagarLink, buscarDeNovo, salvarLink } from "../acoes";
+import { lerPlaylistSpotify, playlistDoDestino } from "@/lib/playlist";
 
 export const metadata = { title: "Link" };
 
@@ -22,6 +23,11 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
   const plataformas = (l.plataformas ?? []) as PlataformaDoLink[];
   const pode = PODE.operar(s.papel);
   const achadas = plataformas.filter((p) => p.url).length;
+  // Link de playlist: mostra qual música abre tocando agora.
+  const spUrl = plataformas.find((p) => p.chave === "spotify")?.url;
+  const idPl = playlistDoDestino(spUrl);
+  const pl = idPl ? await lerPlaylistSpotify(idPl) : null;
+  const faixaAtual = spUrl?.match(/track\/([A-Za-z0-9]{22})/)?.[1];
 
   return (
     <>
@@ -34,6 +40,16 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
       {novo ? (
         <p className="aviso aviso--ok" style={{ marginTop: 12 }} role="status">
           Link criado. {achadas ? `Achei ${achadas} plataforma${achadas > 1 ? "s" : ""}.` : "Nenhuma plataforma achada ainda."} Confira abaixo e salve se mudar algo.
+        </p>
+      ) : null}
+
+      {idPl ? (
+        <p className={`aviso ${pl?.primeira && pl.primeira.id !== faixaAtual ? "aviso--ruim" : "aviso--ok"}`} style={{ marginTop: 12 }} role="status">
+          Link de playlist{pl?.nome ? `: ${pl.nome}` : ""}. No app do Spotify ele abre a playlist já tocando{" "}
+          {pl?.primeira ? `“${pl.primeira.titulo}”${pl.primeira.artista ? ` (${pl.primeira.artista})` : ""}` : "a primeira música"}.
+          {pl?.primeira && pl.primeira.id !== faixaAtual
+            ? " A primeira música da playlist mudou: clique em buscar de novo para atualizar agora (o detector também atualiza sozinho a cada 6 horas)."
+            : " Se a ordem da playlist mudar, o detector atualiza sozinho a cada 6 horas."}
         </p>
       ) : null}
 

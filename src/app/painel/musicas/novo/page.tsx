@@ -13,12 +13,13 @@ export default async function NovoLink() {
       <h1 className="titulo-pagina">Novo link de {s.atual.nome}</h1>
       <p className="sub-pagina">
         Cole o link da música no Spotify, Deezer ou Apple Music, ou o ISRC (faixa) ou UPC (álbum). A INEZ acha as outras plataformas, o nome e a capa.
+        Para campanha de playlist, cole o link da playlist do Spotify: o link abre a playlist já tocando a primeira música.
       </p>
       <section className="cartao vidro" style={{ marginTop: 24, maxWidth: 720 }}>
         <Formulario acao={criarLink} botao="criar link">
           <label className="campo">
-            <span>Link, ISRC ou UPC</span>
-            <input name="entrada" placeholder="https://open.spotify.com/track/… ou BRXXX2600001" autoComplete="off" />
+            <span>Link da música, link da playlist, ISRC ou UPC</span>
+            <input name="entrada" placeholder="https://open.spotify.com/track/… ou https://open.spotify.com/playlist/…" autoComplete="off" />
           </label>
           <label className="campo">
             <span>Nome da música (opcional)</span>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminClient } from "@/lib/supabase/admin";
-import { plataformasVisiveis } from "@/lib/plataformas";
+import { plataformasVisiveis, type PlataformaDoLink } from "@/lib/plataformas";
+import { lerPlaylistSpotify, linkQueToca, playlistDoDestino } from "@/lib/playlist";
 import { cronAutorizado } from "@/lib/cron";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,21 @@ export async function GET(req: Request) {
   const admin = adminClient();
   const { data: links } = await admin.from("smart_links").select("id, plataformas").eq("no_ar", true).limit(300);
   let checados = 0;
+  let playlists = 0;
   for (const l of links ?? []) {
+    // Link de playlist: se o artista trocou a primeira música da playlist, o link passa a tocar a nova primeira.
+    const sp = (l.plataformas as PlataformaDoLink[]).find((p) => p.chave === "spotify");
+    const idPl = sp?.auto !== false ? playlistDoDestino(sp?.url) : null;
+    if (idPl) {
+      const pl = await lerPlaylistSpotify(idPl);
+      const novo = pl?.primeira ? linkQueToca(pl.primeira.id, idPl) : null;
+      if (novo && novo !== sp!.url) {
+        const plataformas = (l.plataformas as PlataformaDoLink[]).map((p) => (p.chave === "spotify" ? { ...p, url: novo } : p));
+        await admin.from("smart_links").update({ plataformas }).eq("id", l.id);
+        l.plataformas = plataformas;
+        playlists++;
+      }
+    }
     const falhas: string[] = [];
     let pior = 200;
     const t0 = Date.now();
@@ -32,5 +47,5 @@ export async function GET(req: Request) {
     await admin.from("checagens").insert({ link_id: l.id, ok: falhas.length === 0, http: pior, ms: Date.now() - t0, erro: falhas.join(", ") });
     checados++;
   }
-  return NextResponse.json({ checados });
+  return NextResponse.json({ checados, playlists_atualizadas: playlists });
 }

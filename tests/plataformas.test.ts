@@ -62,3 +62,16 @@ test("conversão = resultado do Meta (evento que o conjunto otimiza)", () => {
   assert.deepEqual(resultadoDoAnuncio({ actions, results: [{ indicator: "reach", values: [{ value: "9327" }] }] }), { valor: 0, evento: "reach", resultado: 9327 });
   assert.equal(resultadoDoAnuncio({ actions, reach: "500" }, { optimization_goal: "REACH" }).resultado, 500);
 });
+
+import { idPlaylistSpotify, linkQueToca, playlistDoDestino } from "../src/lib/playlist.ts";
+
+test("playlist: lê o ID e monta o link que toca a primeira música", () => {
+  assert.equal(idPlaylistSpotify("https://open.spotify.com/playlist/3mXSBAhlRHkkQwgtsjTSiy?si=c9472213697f4a95"), "3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(idPlaylistSpotify("https://open.spotify.com/intl-pt/playlist/3mXSBAhlRHkkQwgtsjTSiy"), "3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(idPlaylistSpotify("https://open.spotify.com/track/5X9TSPDCNRuw4eITmgw0bY"), null);
+  const u = linkQueToca("5X9TSPDCNRuw4eITmgw0bY", "3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(u, "https://open.spotify.com/track/5X9TSPDCNRuw4eITmgw0bY?context=spotify:playlist:3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(playlistDoDestino(u), "3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(playlistDoDestino("https://open.spotify.com/track/x?context=spotify%3Aplaylist%3A3mXSBAhlRHkkQwgtsjTSiy"), "3mXSBAhlRHkkQwgtsjTSiy");
+  assert.equal(playlistDoDestino("https://open.spotify.com/track/5X9TSPDCNRuw4eITmgw0bY"), null);
+});

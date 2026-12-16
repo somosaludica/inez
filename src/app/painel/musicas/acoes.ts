@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
-import { buscarMusica } from "@/lib/busca";
+import { buscarMusica, type Achado } from "@/lib/busca";
 import { PLATAFORMAS, urlValida, type PlataformaDoLink } from "@/lib/plataformas";
 import { slugDe } from "@/lib/slug";
+import { idPlaylistSpotify, lerPlaylistSpotify, linkQueToca, playlistDoDestino } from "@/lib/playlist";
 
 export type Retorno = { ok: boolean; msg: string };
 
@@ -32,7 +33,17 @@ export async function criarLink(_: Retorno | null, form: FormData): Promise<Reto
     const entrada = String(form.get("entrada") ?? "").trim().slice(0, 500);
     const tituloMao = String(form.get("titulo") ?? "").trim().slice(0, 140);
     if (!entrada && !tituloMao) return { ok: false, msg: "Cole um link, ISRC ou UPC, ou escreva o nome da música." };
-    const achado = entrada ? await buscarMusica(entrada, s.atual.nome) : null;
+    // Link de playlist do Spotify: abre tocando a primeira música da playlist.
+    const idPlaylist = idPlaylistSpotify(entrada);
+    let achado: Achado | null = null;
+    if (idPlaylist) {
+      const pl = await lerPlaylistSpotify(idPlaylist);
+      if (!pl) return { ok: false, msg: "Não consegui ler essa playlist. Confira se ela é pública e se o link está inteiro." };
+      if (!pl.primeira) return { ok: false, msg: "A playlist está vazia ou a primeira música não está disponível para tocar." };
+      achado = { tipo: "faixa", titulo: pl.nome, artista: pl.dono, capa: pl.capa, isrc: "", upc: "", lancamento: "", links: { spotify: linkQueToca(pl.primeira.id, pl.id) }, mensagem: "" };
+    } else if (entrada) {
+      achado = await buscarMusica(entrada, s.atual.nome);
+    }
     const titulo = tituloMao || achado?.titulo || "";
     if (!titulo) return { ok: false, msg: `${achado?.mensagem ?? "Não achei a música"}. Escreva o nome da música para criar o link mesmo assim.` };
 
@@ -82,13 +93,25 @@ export async function salvarLink(_: Retorno | null, form: FormData): Promise<Ret
     const capa = String(form.get("capa_url") ?? "").trim();
     if (capa && !/^https:\/\/\S+$/.test(capa)) return { ok: false, msg: "A capa precisa ser um endereço https." };
 
+    // Link de playlist colado no campo do Spotify: troca pelo link que abre tocando a primeira música.
+    let spotifyPlaylist = "";
+    const colado = String(form.get("url_spotify") ?? "").trim();
+    const idPl = idPlaylistSpotify(colado);
+    if (idPl) {
+      const pl = await lerPlaylistSpotify(idPl);
+      if (!pl?.primeira) return { ok: false, msg: "Não consegui ler a primeira música dessa playlist. Confira se ela é pública e não está vazia." };
+      spotifyPlaylist = linkQueToca(pl.primeira.id, pl.id);
+    }
+
     const erros: string[] = [];
     const plataformas: PlataformaDoLink[] = Object.keys(PLATAFORMAS).map((chave) => {
-      const url = String(form.get(`url_${chave}`) ?? "").trim();
+      const url = chave === "spotify" && spotifyPlaylist ? spotifyPlaylist : String(form.get(`url_${chave}`) ?? "").trim();
       const ativo = form.get(`ativo_${chave}`) === "1";
       const velho = antes.find((p) => p.chave === chave);
       if (url && !urlValida(chave, url)) erros.push(PLATAFORMAS[chave as keyof typeof PLATAFORMAS]);
-      return { chave, url: url && urlValida(chave, url) ? url : "", ativo, auto: Boolean(velho?.auto && velho.url === url) };
+      // Link de playlist fica "automático": o detector atualiza sozinho se a primeira música da playlist mudar.
+      const auto = (chave === "spotify" && Boolean(spotifyPlaylist)) || Boolean(velho?.auto && velho.url === url) || Boolean(playlistDoDestino(url) && playlistDoDestino(velho?.url) === playlistDoDestino(url) && velho?.auto);
+      return { chave, url: url && urlValida(chave, url) ? url : "", ativo, auto };
     });
     if (erros.length) return { ok: false, msg: `Endereço que não é da plataforma: ${erros.join(", ")}. Use o link https da própria plataforma.` };
 
@@ -129,6 +152,16 @@ export async function buscarDeNovo(_: Retorno | null, form: FormData): Promise<R
     const id = String(form.get("id") ?? "");
     const { data: l } = await s.supabase.from("smart_links").select("entrada, isrc, upc, plataformas, capa_url").eq("id", id).eq("artista_id", s.atual.id).maybeSingle();
     if (!l) return { ok: false, msg: "Link não encontrado." };
+    const idPl = playlistDoDestino((l.plataformas as PlataformaDoLink[]).find((p) => p.chave === "spotify")?.url) ?? idPlaylistSpotify(l.entrada ?? "");
+    if (idPl) {
+      const pl = await lerPlaylistSpotify(idPl);
+      if (!pl?.primeira) return { ok: false, msg: "Não consegui ler a playlist agora. Confira se ela continua pública." };
+      const plataformas = (l.plataformas as PlataformaDoLink[]).map((p) => (p.chave === "spotify" ? { ...p, url: linkQueToca(pl.primeira!.id, pl.id), auto: true } : p));
+      const { error } = await s.supabase.from("smart_links").update({ plataformas, capa_url: l.capa_url || pl.capa || null }).eq("id", id);
+      if (error) return { ok: false, msg: error.message };
+      revalidatePath(`/painel/musicas/${id}`);
+      return { ok: true, msg: `Playlist relida: abre tocando "${pl.primeira.titulo}"${pl.primeira.artista ? ` (${pl.primeira.artista})` : ""}.` };
+    }
     const achado = await buscarMusica(l.isrc || l.upc || l.entrada || "", s.atual.nome);
     const { error } = await s.supabase
       .from("smart_links")
