@@ -1,0 +1,85 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
+import { sessao, COOKIE_ARTISTA } from "@/lib/sessao";
+import { adminClient } from "@/lib/supabase/admin";
+import { slugDe, RESERVADOS } from "@/lib/slug";
+import { SITE } from "@/lib/site";
+
+type Retorno = { ok: boolean; msg: string; link?: string };
+
+async function dono() {
+  const s = await sessao();
+  const conta = s.donoDe[0];
+  if (!conta) throw new Error("Só o dono da conta faz isso.");
+  return { s, conta };
+}
+
+export async function criarArtista(_: Retorno | null, form: FormData): Promise<Retorno> {
+  let id = "";
+  try {
+    const { s, conta } = await dono();
+    const nome = String(form.get("nome") ?? "").trim().slice(0, 80);
+    const slug = slugDe(String(form.get("slug") ?? "") || nome, 40);
+    if (!nome) return { ok: false, msg: "Escreva o nome do artista." };
+    if (slug.length < 2 || RESERVADOS.has(slug)) return { ok: false, msg: "Esse endereço não pode ser usado. Escolha outro." };
+    const { data, error } = await s.supabase.from("artistas").insert({ conta_id: conta, nome, slug }).select("id").single();
+    if (error || !data) return { ok: false, msg: error?.code === "23505" ? "Já existe um artista com esse endereço." : (error?.message ?? "erro") };
+    id = data.id;
+    (await cookies()).set(COOKIE_ARTISTA, id, { path: "/", maxAge: 365 * 86400, sameSite: "lax", httpOnly: true, secure: true });
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : "erro" };
+  }
+  revalidatePath("/painel", "layout");
+  redirect("/painel/ajustes");
+}
+
+/**
+ * Convite: cria o login (se ainda não existir), dá o papel e gera um link de acesso de uso único.
+ * O link aparece na tela para a Lúdica mandar pelo canal que preferir (não sai e-mail automático).
+ */
+export async function convidar(_: Retorno | null, form: FormData): Promise<Retorno> {
+  try {
+    const { s, conta } = await dono();
+    const email = String(form.get("email") ?? "").trim().toLowerCase();
+    const papel = String(form.get("papel") ?? "");
+    const artista = String(form.get("artista") ?? "") || null;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { ok: false, msg: "Confira o e-mail." };
+    if (!["dono", "gestor", "artista"].includes(papel)) return { ok: false, msg: "Escolha o papel." };
+    if (papel === "artista" && !s.artistas.some((a) => a.id === artista && a.conta_id === conta)) return { ok: false, msg: "Escolha qual artista essa pessoa vê." };
+
+    const admin = adminClient();
+    const volta = { redirectTo: `${SITE}/auth/confirmar` };
+    const { data: existente } = await admin.from("perfis").select("id").ilike("email", email).maybeSingle();
+    const tipo = existente ? "magiclink" : "invite";
+    const g = await admin.auth.admin.generateLink({ type: tipo, email, options: volta });
+    if (g.error || !g.data.user) return { ok: false, msg: `Não deu para gerar o acesso: ${g.error?.message ?? "erro"}` };
+    await darPapel(s, conta, g.data.user.id, papel, papel === "artista" ? artista : null);
+    revalidatePath("/painel/equipe");
+    const link = `${SITE}/auth/confirmar?token_hash=${g.data.properties.hashed_token}&type=${tipo}`;
+    return {
+      ok: true,
+      msg: existente ? "A pessoa já tinha login; papel adicionado. Link de acesso (vale uma vez):" : "Acesso criado. Mande este link para a pessoa (vale uma vez, por 24 horas):",
+      link,
+    };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : "erro" };
+  }
+}
+
+async function darPapel(s: Awaited<ReturnType<typeof sessao>>, conta: string, uid: string, papel: string, artista: string | null) {
+  const { data: tem } = await s.supabase.from("membros").select("id").eq("conta_id", conta).eq("user_id", uid).eq("papel", papel).maybeSingle();
+  if (tem && papel !== "artista") return;
+  const { error } = await s.supabase.from("membros").insert({ conta_id: conta, user_id: uid, papel, artista_id: artista });
+  if (error && error.code !== "23505") throw new Error(error.message);
+}
+
+export async function removerMembro(form: FormData) {
+  const { s } = await dono();
+  const id = String(form.get("id") ?? "");
+  const { data: m } = await s.supabase.from("membros").select("user_id, papel").eq("id", id).maybeSingle();
+  if (m && !(m.user_id === s.uid && m.papel === "dono")) await s.supabase.from("membros").delete().eq("id", id);
+  revalidatePath("/painel/equipe");
+}

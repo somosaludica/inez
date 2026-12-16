@@ -1,0 +1,64 @@
+import Link from "next/link";
+import "../painel.css";
+import { sessao } from "@/lib/sessao";
+import { Trilho } from "@/components/Trilho";
+import { Icone } from "@/components/Icone";
+import { sair, trocarArtista, trocarTema } from "./acoes";
+
+export const dynamic = "force-dynamic";
+
+export default async function LayoutPainel({ children }: { children: React.ReactNode }) {
+  const s = await sessao();
+  const outroTema = s.tema === "claro" ? "escuro" : "claro";
+  return (
+    <div className="inez" data-tema={s.tema}>
+      <header className="topo">
+        <Link href="/painel" className="marca">
+          <span className="marca__ponto" aria-hidden="true" />
+          <span className="marca__nome">INEZ</span>
+        </Link>
+        <div className="topo__acoes">
+          {s.artistas.length > 1 ? (
+            <form action={trocarArtista} className="topo__acoes">
+              <label className="esconder" htmlFor="artista">
+                Artista
+              </label>
+              <select id="artista" name="artista" defaultValue={s.atual?.id} className="pilula vidro">
+                {s.artistas.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.nome}
+                  </option>
+                ))}
+              </select>
+              <button className="pilula vidro" type="submit">
+                abrir
+              </button>
+            </form>
+          ) : s.atual ? (
+            <span className="pilula vidro">{s.atual.nome}</span>
+          ) : null}
+          {s.atual ? (
+            <Link href="/painel/ajustes" className="pilula vidro redondo" aria-label="Ajustes do artista">
+              <Icone nome="ajustes" tamanho={18} />
+            </Link>
+          ) : null}
+          <form action={trocarTema}>
+            <input type="hidden" name="tema" value={outroTema} />
+            <button className="pilula vidro redondo" type="submit" aria-label={`Mudar para o tema ${outroTema}`}>
+              <Icone nome="tema" tamanho={18} />
+            </button>
+          </form>
+          <form action={sair}>
+            <button className="pilula vidro redondo" type="submit" aria-label="Sair">
+              <Icone nome="sair" tamanho={18} />
+            </button>
+          </form>
+        </div>
+      </header>
+      <div className="corpo">
+        <Trilho />
+        <main className="principal">{children}</main>
+      </div>
+    </div>
+  );
+}

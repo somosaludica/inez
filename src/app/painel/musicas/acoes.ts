@@ -1,0 +1,140 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { sessaoComArtista, PODE } from "@/lib/sessao";
+import { buscarMusica } from "@/lib/busca";
+import { PLATAFORMAS, urlValida, type PlataformaDoLink } from "@/lib/plataformas";
+import { slugDe } from "@/lib/slug";
+
+export type Retorno = { ok: boolean; msg: string };
+
+async function operador() {
+  const s = await sessaoComArtista();
+  if (!PODE.operar(s.papel)) throw new Error("Só a equipe da Lúdica cria e edita links.");
+  return s;
+}
+
+function montarPlataformas(achados: Record<string, string>, antes: PlataformaDoLink[] = []): PlataformaDoLink[] {
+  return Object.keys(PLATAFORMAS).map((chave) => {
+    const velho = antes.find((p) => p.chave === chave);
+    const auto = achados[chave];
+    // Link digitado à mão vale mais que o achado automático.
+    if (velho && velho.url && velho.auto === false) return velho;
+    return { chave, url: auto ?? velho?.url ?? "", auto: Boolean(auto) || Boolean(velho?.auto), ativo: velho?.ativo ?? true };
+  });
+}
+
+export async function criarLink(_: Retorno | null, form: FormData): Promise<Retorno> {
+  let id = "";
+  try {
+    const s = await operador();
+    const entrada = String(form.get("entrada") ?? "").trim().slice(0, 500);
+    const tituloMao = String(form.get("titulo") ?? "").trim().slice(0, 140);
+    if (!entrada && !tituloMao) return { ok: false, msg: "Cole um link, ISRC ou UPC, ou escreva o nome da música." };
+    const achado = entrada ? await buscarMusica(entrada, s.atual.nome) : null;
+    const titulo = tituloMao || achado?.titulo || "";
+    if (!titulo) return { ok: false, msg: `${achado?.mensagem ?? "Não achei a música"}. Escreva o nome da música para criar o link mesmo assim.` };
+
+    const base = slugDe(titulo) || "musica";
+    const { data: existentes } = await s.supabase.from("smart_links").select("slug").eq("artista_id", s.atual.id).like("slug", `${base}%`);
+    const usados = new Set((existentes ?? []).map((x) => x.slug));
+    let slug = base;
+    for (let k = 2; usados.has(slug); k++) slug = `${base}-${k}`;
+
+    const { data, error } = await s.supabase
+      .from("smart_links")
+      .insert({
+        artista_id: s.atual.id,
+        slug,
+        titulo,
+        subtitulo: "",
+        capa_url: achado?.capa || null,
+        entrada: entrada || null,
+        isrc: achado?.isrc || null,
+        upc: achado?.upc || null,
+        plataformas: montarPlataformas(achado?.links ?? {}),
+        criado_por: s.uid,
+      })
+      .select("id")
+      .single();
+    if (error || !data) return { ok: false, msg: `Não deu para criar: ${error?.message ?? "erro"}` };
+    id = data.id;
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : "erro" };
+  }
+  revalidatePath("/painel/musicas");
+  redirect(`/painel/musicas/${id}?novo=1`);
+}
+
+export async function salvarLink(_: Retorno | null, form: FormData): Promise<Retorno> {
+  try {
+    const s = await operador();
+    const id = String(form.get("id") ?? "");
+    const { data: atual } = await s.supabase.from("smart_links").select("plataformas").eq("id", id).eq("artista_id", s.atual.id).maybeSingle();
+    if (!atual) return { ok: false, msg: "Link não encontrado." };
+    const antes = (atual.plataformas ?? []) as PlataformaDoLink[];
+
+    const titulo = String(form.get("titulo") ?? "").trim().slice(0, 140);
+    const slug = slugDe(String(form.get("slug") ?? ""));
+    if (!titulo) return { ok: false, msg: "A música precisa de um nome." };
+    if (!slug) return { ok: false, msg: "O endereço precisa de letras ou números." };
+    const capa = String(form.get("capa_url") ?? "").trim();
+    if (capa && !/^https:\/\/\S+$/.test(capa)) return { ok: false, msg: "A capa precisa ser um endereço https." };
+
+    const erros: string[] = [];
+    const plataformas: PlataformaDoLink[] = Object.keys(PLATAFORMAS).map((chave) => {
+      const url = String(form.get(`url_${chave}`) ?? "").trim();
+      const ativo = form.get(`ativo_${chave}`) === "1";
+      const velho = antes.find((p) => p.chave === chave);
+      if (url && !urlValida(chave, url)) erros.push(PLATAFORMAS[chave as keyof typeof PLATAFORMAS]);
+      return { chave, url: url && urlValida(chave, url) ? url : "", ativo, auto: Boolean(velho?.auto && velho.url === url) };
+    });
+    if (erros.length) return { ok: false, msg: `Endereço que não é da plataforma: ${erros.join(", ")}. Use o link https da própria plataforma.` };
+
+    const { error } = await s.supabase
+      .from("smart_links")
+      .update({
+        titulo,
+        subtitulo: String(form.get("subtitulo") ?? "").trim().slice(0, 140),
+        slug,
+        capa_url: capa || null,
+        pede_contato: form.get("pede_contato") === "1",
+        no_ar: form.get("no_ar") === "1",
+        plataformas,
+      })
+      .eq("id", id);
+    if (error) return { ok: false, msg: error.code === "23505" ? "Já existe uma música com esse endereço." : `Não deu para salvar: ${error.message}` };
+    revalidatePath(`/painel/musicas/${id}`);
+    revalidatePath("/painel/musicas");
+    return { ok: true, msg: "Salvo. A página do fã já está atualizada." };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : "erro" };
+  }
+}
+
+export async function buscarDeNovo(_: Retorno | null, form: FormData): Promise<Retorno> {
+  try {
+    const s = await operador();
+    const id = String(form.get("id") ?? "");
+    const { data: l } = await s.supabase.from("smart_links").select("entrada, isrc, upc, plataformas, capa_url").eq("id", id).eq("artista_id", s.atual.id).maybeSingle();
+    if (!l) return { ok: false, msg: "Link não encontrado." };
+    const achado = await buscarMusica(l.isrc || l.upc || l.entrada || "", s.atual.nome);
+    const { error } = await s.supabase
+      .from("smart_links")
+      .update({ plataformas: montarPlataformas(achado.links, l.plataformas as PlataformaDoLink[]), capa_url: l.capa_url || achado.capa || null, isrc: l.isrc || achado.isrc || null, upc: l.upc || achado.upc || null })
+      .eq("id", id);
+    if (error) return { ok: false, msg: error.message };
+    revalidatePath(`/painel/musicas/${id}`);
+    return { ok: true, msg: achado.mensagem };
+  } catch (e) {
+    return { ok: false, msg: e instanceof Error ? e.message : "erro" };
+  }
+}
+
+export async function apagarLink(form: FormData) {
+  const s = await operador();
+  await s.supabase.from("smart_links").delete().eq("id", String(form.get("id") ?? "")).eq("artista_id", s.atual.id);
+  revalidatePath("/painel/musicas");
+  redirect("/painel/musicas");
+}

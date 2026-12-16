@@ -1,0 +1,158 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { ErroMeta, graph, todas } from "./graph";
+import { somarConversoes } from "./conversoes";
+
+/**
+ * Leitura dos dados do Meta para o banco (cron a cada 3 horas e botão "ler agora").
+ * - Anúncios: insights por anúncio e por dia, como o Meta reporta. Entra no artista o anúncio cujo
+ *   conjunto otimiza para o pixel dele; se a conta de anúncios é só daquele artista, entra tudo.
+ * - Instagram: seguidores do dia, posts recentes com alcance, e gênero/idade dos seguidores.
+ */
+
+type Conexao = { id: string; artista_id: string; rede: string; externo_id: string; token_id: string | null };
+
+const hojeSP = () => new Date(new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).toISOString().slice(0, 10);
+const diasAtras = (d: number) => {
+  const x = new Date(hojeSP() + "T12:00:00Z");
+  x.setUTCDate(x.getUTCDate() - d);
+  return x.toISOString().slice(0, 10);
+};
+
+async function tokenDe(admin: SupabaseClient, c: Conexao): Promise<string | null> {
+  if (!c.token_id) return null;
+  const { data } = await admin.from("tokens_externos").select("token").eq("id", c.token_id).maybeSingle();
+  return data?.token ?? null;
+}
+
+async function marcar(admin: SupabaseClient, c: Conexao, erro: unknown) {
+  if (!erro) {
+    await admin.from("conexoes").update({ estado: "conectada", erro: "", ultima_leitura: new Date().toISOString() }).eq("id", c.id);
+    return;
+  }
+  const e = erro instanceof ErroMeta ? erro : new ErroMeta(erro instanceof Error ? erro.message : "erro");
+  await admin.from("conexoes").update({ estado: e.expirado ? "expirada" : "erro", erro: e.message.slice(0, 300) }).eq("id", c.id);
+}
+
+export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30): Promise<number> {
+  const token = await tokenDe(admin, c);
+  if (!token) throw new ErroMeta("sem acesso guardado", 190, true);
+  const { data: art } = await admin.from("artistas").select("pixel_id").eq("id", c.artista_id).single();
+  const { count: outros } = await admin.from("conexoes").select("id", { count: "exact", head: true }).eq("rede", "meta_ads").eq("externo_id", c.externo_id).neq("artista_id", c.artista_id);
+
+  const conjuntos = await todas<{ id: string; promoted_object?: { pixel_id?: string } }>(`${c.externo_id}/adsets`, token, { fields: "id,promoted_object", limit: "500" });
+  const doPixel = new Set(conjuntos.filter((s) => art?.pixel_id && s.promoted_object?.pixel_id === art.pixel_id).map((s) => s.id));
+  const pegarTudo = !outros && doPixel.size === 0;
+
+  type Linha = { date_start: string; ad_id: string; ad_name: string; adset_id: string; campaign_id: string; campaign_name: string; spend: string; impressions: string; reach: string; clicks: string; actions?: { action_type: string; value: string }[] };
+  const linhas = await todas<Linha>(`${c.externo_id}/insights`, token, {
+    level: "ad",
+    time_increment: "1",
+    time_range: JSON.stringify({ since: diasAtras(dias - 1), until: hojeSP() }),
+    fields: "ad_id,ad_name,adset_id,campaign_id,campaign_name,spend,impressions,reach,clicks,actions",
+    limit: "500",
+  });
+  const doArtista = linhas.filter((l) => pegarTudo || doPixel.has(l.adset_id));
+  const registros = doArtista.map((l) => ({
+    artista_id: c.artista_id,
+    data: l.date_start,
+    conta_anuncios: c.externo_id,
+    campanha_id: l.campaign_id ?? "",
+    campanha_nome: l.campaign_name ?? "",
+    conjunto_id: l.adset_id ?? "",
+    anuncio_id: l.ad_id,
+    anuncio_nome: l.ad_name ?? "",
+    gasto: Number(l.spend) || 0,
+    impressoes: Number(l.impressions) || 0,
+    alcance: Number(l.reach) || 0,
+    cliques: Number(l.clicks) || 0,
+    conversoes: somarConversoes(l.actions),
+    acoes: l.actions ?? [],
+    lido_em: new Date().toISOString(),
+  }));
+  // Reescreve a janela lida: o Meta corrige números dos últimos dias.
+  await admin.from("meta_anuncios_dia").delete().eq("artista_id", c.artista_id).eq("conta_anuncios", c.externo_id).gte("data", diasAtras(dias - 1));
+  for (let i = 0; i < registros.length; i += 500) {
+    const { error } = await admin.from("meta_anuncios_dia").upsert(registros.slice(i, i + 500));
+    if (error) throw new ErroMeta(error.message);
+  }
+  return registros.length;
+}
+
+export async function lerInstagram(admin: SupabaseClient, c: Conexao): Promise<number> {
+  const token = await tokenDe(admin, c);
+  if (!token) throw new ErroMeta("sem acesso guardado", 190, true);
+  const ig = c.externo_id;
+  const perfil = await graph<{ followers_count?: number }>(ig, token, { fields: "followers_count,media_count,username" });
+  let alcance: number | null = null;
+  try {
+    const r = await graph<{ data?: { name: string; total_value?: { value: number } }[] }>(`${ig}/insights`, token, { metric: "reach", period: "day", metric_type: "total_value" });
+    alcance = r.data?.[0]?.total_value?.value ?? null;
+  } catch {}
+  await admin.from("ig_conta_dia").upsert({ artista_id: c.artista_id, data: hojeSP(), seguidores: perfil.followers_count ?? null, alcance, lido_em: new Date().toISOString() });
+
+  type Midia = { id: string; caption?: string; media_type?: string; media_product_type?: string; permalink?: string; thumbnail_url?: string; media_url?: string; timestamp?: string; like_count?: number; comments_count?: number };
+  const midias = (await graph<{ data?: Midia[] }>(`${ig}/media`, token, { fields: "id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count", limit: "30" })).data ?? [];
+  for (const m of midias) {
+    const met: Record<string, number> = {};
+    try {
+      const r = await graph<{ data?: { name: string; values?: { value: number }[]; total_value?: { value: number } }[] }>(`${m.id}/insights`, token, { metric: "reach,saved,shares,views" });
+      for (const d of r.data ?? []) met[d.name] = d.total_value?.value ?? d.values?.[0]?.value ?? 0;
+    } catch {}
+    const formato = m.media_product_type === "REELS" ? "Reels" : m.media_product_type === "STORY" ? "Story" : m.media_type === "CAROUSEL_ALBUM" ? "Carrossel" : m.media_type === "VIDEO" ? "Vídeo" : "Foto";
+    await admin.from("ig_posts").upsert({
+      midia_id: m.id,
+      artista_id: c.artista_id,
+      publicado_em: m.timestamp ?? null,
+      formato,
+      legenda: (m.caption ?? "").slice(0, 600),
+      link: m.permalink ?? "",
+      miniatura_url: m.thumbnail_url ?? (m.media_type === "IMAGE" || m.media_type === "CAROUSEL_ALBUM" ? m.media_url : null) ?? null,
+      alcance: met.reach ?? null,
+      visualizacoes: met.views ?? null,
+      curtidas: m.like_count ?? null,
+      comentarios: m.comments_count ?? null,
+      salvos: met.saved ?? null,
+      compartilhamentos: met.shares ?? null,
+      atualizado_em: new Date().toISOString(),
+    });
+  }
+
+  for (const [recorte, quebra] of [["idade", "age"], ["genero", "gender"]] as const) {
+    try {
+      const r = await graph<{ data?: { total_value?: { breakdowns?: { results?: { dimension_values: string[]; value: number }[] }[] } }[] }>(`${ig}/insights`, token, {
+        metric: "follower_demographics",
+        period: "lifetime",
+        metric_type: "total_value",
+        breakdown: quebra,
+      });
+      const res = r.data?.[0]?.total_value?.breakdowns?.[0]?.results ?? [];
+      if (res.length) {
+        await admin.from("ig_demografia").delete().eq("artista_id", c.artista_id).eq("recorte", recorte);
+        await admin.from("ig_demografia").insert(res.map((x) => ({ artista_id: c.artista_id, recorte, chave: x.dimension_values[0], valor: x.value })));
+      }
+    } catch {
+      // Conta com menos de 100 seguidores não tem esse dado.
+    }
+  }
+  return midias.length;
+}
+
+/** Lê uma conexão (ou todas, no cron) e grava o estado. */
+export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string }) {
+  let q = admin.from("conexoes").select("id, artista_id, rede, externo_id, token_id").in("rede", ["meta_ads", "instagram"]).neq("externo_id", "").in("estado", ["conectada", "erro"]);
+  if (filtro?.artista) q = q.eq("artista_id", filtro.artista);
+  const { data } = await q;
+  const resultado: { rede: string; artista: string; ok: boolean; msg: string }[] = [];
+  for (const c of (data ?? []) as Conexao[]) {
+    try {
+      const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c) : await lerInstagram(admin, c);
+      await marcar(admin, c, null);
+      resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: `${qtd} registros` });
+    } catch (e) {
+      await marcar(admin, c, e);
+      resultado.push({ rede: c.rede, artista: c.artista_id, ok: false, msg: e instanceof Error ? e.message : "erro" });
+    }
+  }
+  return resultado;
+}

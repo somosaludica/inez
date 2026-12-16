@@ -1,0 +1,125 @@
+/* INEZ — painel. Linha nova: cartões de vidro, tema escuro e claro, Poppins. Mesmos tokens do canvas aprovado. */
+.inez {
+  --bg: #07090c; --card: rgba(20, 26, 33, 0.72); --solid: #12181e; --line: rgba(255, 255, 255, 0.09);
+  --soft: rgba(255, 255, 255, 0.09); --mute: #93a0ac; --text: #fff; --text2: #c9d1d9; --inv: #fff; --invt: #07090c;
+  --bar: rgba(255, 255, 255, 0.16); --dim: #6b7782; --hot: #f3901f; --ok: #2fa866; --bad: #e5484d; --shadow: none;
+  --blob1: rgba(123, 20, 24, 0.6); --blob2: rgba(243, 144, 31, 0.2);
+  container-type: inline-size; position: relative; overflow: hidden; min-height: 100vh; min-height: 100dvh;
+  font-family: Poppins, system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--text); background: var(--bg);
+  padding: 20px clamp(16px, 2.4cqw, 32px) 56px; color-scheme: dark;
+}
+.inez[data-tema="claro"] {
+  --bg: #f1efec; --card: rgba(255, 255, 255, 0.8); --solid: #fff; --line: rgba(6, 14, 20, 0.08); --soft: rgba(6, 14, 20, 0.06);
+  --mute: #5f6b76; --text: #060e14; --text2: #33404b; --inv: #060e14; --invt: #fff; --bar: rgba(6, 14, 20, 0.14); --dim: #a0a8af;
+  --hot: #b85c00; --ok: #1d7a49; --bad: #b3261e; --shadow: 0 12px 34px rgba(6, 14, 20, 0.07);
+  --blob1: rgba(123, 20, 24, 0.18); --blob2: rgba(243, 144, 31, 0.3); color-scheme: light;
+}
+.inez::before, .inez::after { content: ""; position: absolute; border-radius: 50%; filter: blur(140px); pointer-events: none; z-index: 0 }
+.inez::before { top: -300px; left: 12%; width: 640px; height: 640px; background: var(--blob1) }
+.inez::after { top: -220px; right: 6%; width: 500px; height: 500px; background: var(--blob2) }
+.inez > * { position: relative; z-index: 1 }
+.inez a { color: inherit }
+.inez :focus-visible { outline: 2px solid var(--hot); outline-offset: 2px }
+
+/* Topo e trilho */
+.topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px }
+.marca { display: flex; align-items: center; gap: 10px; min-height: 44px; text-decoration: none }
+.marca__ponto { width: 12px; height: 12px; border-radius: 50%; background: #f3901f }
+.marca__nome { font-weight: 700; font-size: 22px; letter-spacing: 0.04em }
+.topo__acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+.corpo { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 24px }
+.trilho { flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; gap: 14px; padding-top: 4px }
+.trilho a { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 52px; font-size: 10px; text-decoration: none }
+.trilho__bola { display: flex; align-items: center; justify-content: center; width: 50px; height: 50px; border-radius: 50%; background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(22px) }
+.trilho a[aria-current="page"] .trilho__bola { background: var(--inv); color: var(--invt); border-color: transparent }
+.principal { flex: 1 1 600px; min-width: 0 }
+@container (max-width: 760px) {
+  .trilho { flex: 1 1 100%; flex-direction: row; justify-content: space-between; gap: 4px; order: 2 }
+  .principal { flex-basis: 100% }
+}
+
+/* Peças */
+.vidro { background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px) }
+.cartao { flex: 1 1 280px; min-width: 0; padding: 24px; border-radius: 28px }
+.linha { display: flex; flex-wrap: wrap; align-items: stretch; gap: 16px; margin-top: 16px }
+.cabeca { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 18px }
+.cabeca h2, .cabeca h3 { margin: 0; flex: 1 1 200px; font-size: 16px; font-weight: 500; line-height: 1.3 }
+.cabeca small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; line-height: 1.4; color: var(--mute); text-wrap: balance }
+.nivel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 44px }
+.nivel b { padding: 8px 16px; background: var(--inv); color: var(--invt); border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap }
+.nivel span { font-size: 14px; color: var(--mute) }
+.chip { display: inline-block; padding: 5px 12px; background: var(--soft); border-radius: 999px; font-size: 12px; font-weight: 500; white-space: nowrap }
+.chip--quente { background: #f3901f; color: #05090d }
+.chip--ok { background: var(--ok); color: #fff }
+.chip--ruim { background: var(--bad); color: #fff }
+.mudo { color: var(--mute) }
+.rotulo { margin: 0; font-size: 13px; line-height: 1.45; color: var(--mute); text-wrap: balance }
+.numero { margin: 0; font-size: 30px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; white-space: nowrap }
+.numero small { font-size: inherit; color: var(--mute) }
+.stat { flex: 1 1 190px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px }
+.heroi { flex: 7 1 520px; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; padding: 28px; border-radius: 28px; color: #fff; background: linear-gradient(135deg, #a01c22 0%, #7b1418 38%, #2a0b0e 100%) }
+.heroi h1 { margin: 0; max-width: 20ch; font-size: clamp(28px, 3.1cqw, 42px); font-weight: 500; line-height: 1.12; letter-spacing: -0.03em; text-wrap: balance }
+.heroi p { margin: 16px 0 0; max-width: 54ch; font-size: 15px; line-height: 1.55; color: rgba(255, 255, 255, 0.82); text-wrap: balance }
+.heroi .chip { background: rgba(255, 255, 255, 0.16); color: #fff }
+.titulo-pagina { margin: 0; font-size: clamp(26px, 3cqw, 38px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; text-wrap: balance }
+.sub-pagina { margin: 8px 0 0; max-width: 60ch; font-size: 15px; line-height: 1.55; color: var(--mute) }
+
+/* Botões e campos */
+.pilula { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 999px; font: inherit; font-size: 13px; white-space: nowrap; text-decoration: none; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text) }
+.pilula--cheia { background: var(--inv); color: var(--invt); border-color: transparent; font-weight: 600 }
+.pilula--quente { background: #f3901f; color: #05090d; border-color: transparent; font-weight: 600 }
+.pilula--perigo { color: var(--bad) }
+.pilula:disabled { opacity: 0.5; cursor: not-allowed }
+.redondo { width: 44px; height: 44px; padding: 0; border-radius: 50% }
+.campo { display: flex; flex-direction: column; gap: 6px; min-width: 0 }
+.campo > span { font-size: 13px; color: var(--mute) }
+.campo input, .campo select, .campo textarea {
+  min-height: 44px; padding: 10px 14px; font: inherit; font-size: 15px; color: var(--text); background: var(--soft);
+  border: 1px solid var(--line); border-radius: 14px; width: 100%;
+}
+.campo textarea { min-height: 88px; resize: vertical }
+.campo small { font-size: 12px; color: var(--mute); line-height: 1.45 }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px }
+.troca { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer }
+.troca input { width: 22px; height: 22px; accent-color: #f3901f }
+.aviso { margin: 0; padding: 12px 16px; border-radius: 14px; background: var(--soft); font-size: 14px; line-height: 1.5 }
+.aviso--ok { background: color-mix(in srgb, var(--ok) 18%, transparent) }
+.aviso--ruim { background: color-mix(in srgb, var(--bad) 18%, transparent) }
+
+/* Tabela */
+.tabela-rola { overflow-x: auto; margin: 0 -4px }
+.tabela { width: 100%; border-collapse: collapse; font-size: 14px }
+.tabela th { text-align: left; font-size: 12px; font-weight: 500; color: var(--mute); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap }
+.tabela td { padding: 14px 12px; border-bottom: 1px solid var(--line); vertical-align: middle }
+.tabela td.num, .tabela th.num { text-align: right; white-space: nowrap }
+.tabela tr:last-child td { border-bottom: 0 }
+
+/* Barras horizontais */
+.barras { display: flex; flex-direction: column; gap: 12px; margin: 0; padding: 0; list-style: none }
+.barras li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 14px }
+.barras li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.barras__trilho { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: var(--bar); overflow: hidden }
+.barras__trilho i { display: block; height: 100%; border-radius: inherit; background: var(--text) }
+.barras li:first-child .barras__trilho i { background: #f3901f }
+
+/* Gráfico de linha */
+.grafico { position: relative; height: clamp(200px, 19cqw, 280px) }
+.grafico svg { width: 100%; height: 100%; display: block; overflow: visible }
+.grafico__dica { position: absolute; top: 0; transform: translateX(-50%); pointer-events: none; padding: 8px 12px; border-radius: 12px; background: var(--solid); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) }
+.grafico__dica b { display: block; font-size: 14px; font-weight: 500 }
+.legenda { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; color: var(--mute) }
+.legenda i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; vertical-align: -1px }
+
+.vazio { margin: 0; padding: 28px; text-align: center; color: var(--mute); font-size: 14px; line-height: 1.55 }
+.esconder { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
+
+/* Entrada (login) */
+.entrada { display: grid; place-items: center; min-height: calc(100dvh - 76px) }
+.entrada__caixa { width: min(420px, 100%); padding: 32px; border-radius: 28px; display: flex; flex-direction: column; gap: 18px }
+.entrada__caixa h1 { margin: 0; font-size: 28px; font-weight: 500; letter-spacing: -0.02em }
+
+/* Texto longo (privacidade) */
+.texto { max-width: 70ch; font-size: 15px; line-height: 1.7; color: var(--text2) }
+.texto h1 { color: var(--text); font-size: clamp(26px, 3cqw, 36px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.2 }
+.texto h2 { color: var(--text); font-size: 18px; font-weight: 500; margin-top: 32px }
+.texto a { color: var(--text); text-underline-offset: 3px }

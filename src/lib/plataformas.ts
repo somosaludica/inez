@@ -1,0 +1,55 @@
+/** Plataformas de música que a página do fã mostra, na ordem padrão. */
+export const PLATAFORMAS = {
+  spotify: "Spotify",
+  "apple-music": "Apple Music",
+  deezer: "Deezer",
+  "youtube-music": "YouTube Music",
+  youtube: "YouTube",
+  "amazon-music": "Amazon Music",
+  tidal: "Tidal",
+} as const;
+
+export type ChavePlataforma = keyof typeof PLATAFORMAS;
+
+export type PlataformaDoLink = { chave: string; url: string; auto?: boolean; ativo?: boolean };
+
+export function nomePlataforma(chave: string): string {
+  return (PLATAFORMAS as Record<string, string>)[chave] ?? chave;
+}
+
+export function ehPlataforma(chave: string): chave is ChavePlataforma {
+  return chave in PLATAFORMAS;
+}
+
+/** Só endereços https das próprias plataformas (evita usar o link do fã para mandar a outro site). */
+const HOSTS: Record<string, RegExp> = {
+  spotify: /(^|\.)spotify\.com$|(^|\.)spotify\.link$/,
+  "apple-music": /(^|\.)music\.apple\.com$|(^|\.)itunes\.apple\.com$/,
+  deezer: /(^|\.)deezer\.com$|(^|\.)deezer\.page\.link$|(^|\.)link\.deezer\.com$/,
+  "youtube-music": /(^|\.)music\.youtube\.com$/,
+  youtube: /(^|\.)youtube\.com$|(^|\.)youtu\.be$/,
+  "amazon-music": /(^|\.)music\.amazon\.[a-z.]+$|(^|\.)amazon\.[a-z.]+$/,
+  tidal: /(^|\.)tidal\.com$/,
+};
+
+export function urlValida(chave: string, url: string): boolean {
+  try {
+    const u = new URL(url);
+    if (u.protocol !== "https:") return false;
+    const re = HOSTS[chave];
+    return re ? re.test(u.hostname.toLowerCase()) : false;
+  } catch {
+    return false;
+  }
+}
+
+/** Playlist do artista: qualquer plataforma de música da lista. */
+export function playlistValida(url: string): boolean {
+  return Object.keys(HOSTS).some((k) => urlValida(k, url));
+}
+
+/** Plataformas que aparecem na página: ativas, com endereço válido, na ordem salva. */
+export function plataformasVisiveis(lista: unknown): PlataformaDoLink[] {
+  if (!Array.isArray(lista)) return [];
+  return (lista as PlataformaDoLink[]).filter((p) => p && p.ativo !== false && ehPlataforma(p.chave) && urlValida(p.chave, p.url));
+}

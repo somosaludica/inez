@@ -1,0 +1,9 @@
+{
+  "regions": ["gru1"],
+  "crons": [
+    { "path": "/api/cron/meta-fila", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/sincronizar", "schedule": "17 */3 * * *" },
+    { "path": "/api/cron/checar-links", "schedule": "41 */6 * * *" },
+    { "path": "/api/cron/limpeza", "schedule": "23 6 * * *" }
+  ]
+}
