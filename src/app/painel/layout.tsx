@@ -38,10 +38,19 @@ export default async function LayoutPainel({ children }: { children: React.React
             <span className="pilula vidro">{s.atual.nome}</span>
           ) : null}
           {s.atual ? (
+            <Link href="/painel/relatorio" className="pilula pilula--cheia">
+              <Icone nome="relatorio" tamanho={16} />
+              Relatório
+            </Link>
+          ) : null}
+          {s.atual ? (
             <Link href="/painel/ajustes" className="pilula vidro redondo" aria-label="Ajustes do artista">
               <Icone nome="ajustes" tamanho={18} />
             </Link>
           ) : null}
+          <Link href="/painel/conta" className="pilula vidro redondo" aria-label="Sua conta">
+            <Icone nome="publico" tamanho={18} />
+          </Link>
           <form action={trocarTema}>
             <input type="hidden" name="tema" value={outroTema} />
             <button className="pilula vidro redondo" type="submit" aria-label={`Mudar para o tema ${outroTema}`}>

@@ -1,0 +1,56 @@
+/* Deck do relatório: slides 16:9 (1280 × 720). Na tela, empilhados; na impressão, um por página. */
+@page { size: 1280px 720px; margin: 0 }
+.deck { background: #1a2028; min-height: 100vh; padding: 72px 0 40px; font-family: Poppins, system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact }
+.deck__barra { position: fixed; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 20px; background: #060e14; color: #fff; border-bottom: 1px solid #26303a; font-size: 14px }
+.deck__barra button { min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #f3901f; color: #060e14; font: inherit; font-weight: 600; cursor: pointer }
+.sl { position: relative; box-sizing: border-box; width: 1280px; height: 720px; margin: 0 auto 24px; padding: 56px 72px 64px; overflow: hidden; color: #fff;
+  background: #060e14 radial-gradient(1200px 500px at 85% -10%, rgba(123, 20, 24, 0.55), transparent 60%); transform-origin: top center; break-after: page; page-break-after: always }
+.sl h1 { margin: 0; font-size: 110px; font-weight: 600; letter-spacing: -0.04em; line-height: 1 }
+.sl h2 { margin: 0 0 28px; font-size: 40px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.15 }
+.sl h3 { margin: 0 0 16px; font-size: 18px; font-weight: 500; color: #c9d1d9 }
+.sl__selo { margin: 0 0 14px; font-size: 13px; font-weight: 500; letter-spacing: 0.14em; color: #f3901f }
+.sl__sub { margin: 24px 0 0; font-size: 24px; font-weight: 300; color: #c9d1d9 }
+.sl__gerado { position: absolute; left: 72px; bottom: 64px; margin: 0; font-size: 14px; color: #9aa4ad }
+.sl--capa { padding-top: 150px; background: #060e14 radial-gradient(700px 700px at 80% 55%, rgba(123, 20, 24, 0.75), transparent 65%) }
+.sl__orbita { position: absolute; right: 60px; top: 300px; width: 520px; opacity: 0.95 }
+.sl__rodape { position: absolute; left: 72px; right: 72px; bottom: 26px; display: flex; justify-content: space-between; font-size: 12px; color: #6b7782 }
+.sl__colunas { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px }
+.sl__frases { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px }
+.sl__frases li { display: flex; gap: 16px; padding: 16px 20px; background: rgba(20, 26, 33, 0.9); border: 1px solid #1e2832; border-radius: 18px; font-size: 18px; line-height: 1.45; color: #e6ebef }
+.sl__frases li span { flex: 0 0 24px; padding-top: 3px; font-size: 13px; font-weight: 500; color: #f3901f }
+.sl__kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start }
+.sl__kpis--linha { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom: 24px }
+.sl__kpi { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; background: rgba(20, 26, 33, 0.9); border: 1px solid #1e2832; border-radius: 18px }
+.sl__kpi span { font-size: 13px; color: #9aa4ad }
+.sl__kpi b { font-size: 30px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap }
+.sl__grafico { margin-top: 4px }
+.sl__legenda { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 15px; color: #c9d1d9 }
+.sl__legenda i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50% }
+.sl__legenda b { color: #fff; font-weight: 600 }
+.sl__eixo { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: #6b7782 }
+.sl__tabela { width: 100%; border-collapse: collapse; font-size: 17px }
+.sl__tabela--pequena { font-size: 14px }
+.sl__tabela th { text-align: left; font-size: 13px; font-weight: 500; color: #9aa4ad; padding: 10px 12px; border-bottom: 1px solid #26303a }
+.sl__tabela td { padding: 12px; border-bottom: 1px solid #1a222b; max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sl__tabela .num { text-align: right }
+.sl__lado { margin-top: 24px; max-width: 560px }
+.sl__tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 40px }
+.sl__tres--dois { grid-template-columns: repeat(2, 1fr) }
+.sl__barras { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px }
+.sl__barras li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; font-size: 15px }
+.sl__barras li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.sl__barras li span:nth-child(2) { color: #9aa4ad }
+.sl__barras i { grid-column: 1 / -1; height: 8px; border-radius: 999px; background: #fff }
+.sl__barras li:first-child i { background: #f3901f }
+.sl__semdado { margin: 40px 0; font-size: 22px; color: #6b7782 }
+.sl__nota { margin: 24px 0 0; font-size: 15px; color: #9aa4ad; max-width: 70ch }
+.sl__texto { margin: 0; font-size: 18px; line-height: 1.5; color: #e6ebef }
+@media screen and (max-width: 1320px) { .sl { zoom: calc(100vw / 1320px) } }
+.sl:last-child { break-after: auto; page-break-after: auto }
+@media print {
+  .deck { background: none; padding: 0 }
+  .deck__barra { display: none }
+  .sl { margin: 0; zoom: 1 }
+}

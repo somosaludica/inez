@@ -46,6 +46,21 @@ export default async function Conta({ searchParams }: { searchParams: Promise<{ 
           </Formulario>
         </section>
       </div>
+      {s.donoDe.length ? (
+        <div className="linha">
+          <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
+            <div className="cabeca">
+              <h2>
+                Equipe e artistas
+                <small>dar acesso a artistas, managers e gestores; criar artistas</small>
+              </h2>
+              <a className="pilula" href="/painel/equipe">
+                abrir
+              </a>
+            </div>
+          </section>
+        </div>
+      ) : null}
       {equipe ? (
         <div className="linha" id="testar">
           <section className="cartao vidro" style={{ flex: "1 1 100%" }}>

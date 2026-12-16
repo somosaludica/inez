@@ -2,29 +2,30 @@
 -- Rodar depois da 0001. Testada em Postgres 16 local com o stub de auth.
 
 -- Resumo de um artista nos últimos N dias (fuso de São Paulo). Respeita quem pode ver o artista.
-create function painel_resumo(a uuid, dias int default 28) returns jsonb
+create function painel_resumo(a uuid, dias int default 28, ate date default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare
   fuso constant text := 'America/Sao_Paulo';
-  hoje date := (now() at time zone fuso)::date;
+  hoje date := least(coalesce(ate, (now() at time zone fuso)::date), (now() at time zone fuso)::date);
   ini date;
   desde timestamptz;
-  inicio_mes date := date_trunc('month', (now() at time zone fuso))::date;
+  fim timestamptz;
   r jsonb;
 begin
   if not pode_ver_artista(a) then raise exception 'sem permissão'; end if;
   dias := greatest(1, least(coalesce(dias, 28), 400));
   ini := hoje - (dias - 1);
   desde := (ini::timestamp at time zone fuso);
+  fim := ((hoje + 1)::timestamp at time zone fuso);
 
   with ac as (
-    select * from acessos where artista_id = a and criado_em >= desde
+    select * from acessos where artista_id = a and criado_em >= desde and criado_em < fim
   ), ok as (
     select * from ac where status = 'ok'
   ), dia as (
     select d::date as d from generate_series(ini, hoje, interval '1 day') d
   ), ads as (
-    select * from meta_anuncios_dia where artista_id = a and data >= ini
+    select * from meta_anuncios_dia where artista_id = a and data between ini and hoje
   )
   select jsonb_build_object(
     'dias', dias,
@@ -70,7 +71,7 @@ begin
           'cliques', (select count(*) from ok where link_id = l.id and tipo = 'clique')) x
         from smart_links l where l.artista_id = a) q), '[]'::jsonb),
     'meta', jsonb_build_object(
-      'gasto_mes', coalesce((select sum(gasto) from meta_anuncios_dia where artista_id = a and data >= inicio_mes), 0),
+      'gasto_mes', coalesce((select sum(gasto) from meta_anuncios_dia where artista_id = a and data between date_trunc('month', hoje)::date and hoje), 0),
       'gasto', coalesce((select sum(gasto) from ads), 0),
       'conversoes', coalesce((select sum(conversoes) from ads), 0),
       'impressoes', coalesce((select sum(impressoes) from ads), 0),
@@ -83,15 +84,16 @@ begin
           from ads group by anuncio_id order by sum(gasto) desc limit 25) q), '[]'::jsonb)
     ),
     'ig', jsonb_build_object(
-      'seguidores', (select seguidores from ig_conta_dia where artista_id = a and seguidores is not null order by data desc limit 1),
+      'seguidores', (select seguidores from ig_conta_dia where artista_id = a and seguidores is not null and data <= hoje order by data desc limit 1),
       'seguidores_antes', (select seguidores from ig_conta_dia where artista_id = a and seguidores is not null and data <= ini order by data desc limit 1),
-      'alcance', coalesce((select sum(alcance) from ig_conta_dia where artista_id = a and data >= ini), 0),
+      'alcance', coalesce((select sum(alcance) from ig_conta_dia where artista_id = a and data between ini and hoje), 0),
       'top', (select jsonb_build_object('id', midia_id, 'formato', formato, 'legenda', left(legenda, 140), 'link', link,
                 'miniatura', miniatura_url, 'alcance', alcance, 'curtidas', curtidas, 'comentarios', comentarios,
                 'salvos', salvos, 'compartilhamentos', compartilhamentos, 'publicado_em', publicado_em)
-              from ig_posts where artista_id = a and publicado_em >= desde order by alcance desc nulls last limit 1)
+              from ig_posts where artista_id = a and publicado_em >= desde and publicado_em < fim order by alcance desc nulls last limit 1)
     ),
     'fas', (select count(*) from fas where artista_id = a),
+    'fas_periodo', (select count(*) from fas where artista_id = a and criado_em >= desde and criado_em < fim),
     'filtro', (select jsonb_build_object('ligado', ar.filtro_ligado,
         'desde', (select max(em) from filtro_historico where artista_id = a)) from artistas ar where ar.id = a)
   ) into r;
@@ -109,8 +111,8 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- O projeto aplica privilégios padrão a anon em objetos novos: tirar de novo.
-revoke all on function painel_resumo(uuid, int), painel_checagens(uuid) from anon, public;
-grant execute on function painel_resumo(uuid, int), painel_checagens(uuid) to authenticated, service_role;
+revoke all on function painel_resumo(uuid, int, date), painel_checagens(uuid) from anon, public;
+grant execute on function painel_resumo(uuid, int, date), painel_checagens(uuid) to authenticated, service_role;
 
 -- Gênero e idade dos seguidores do Instagram (como o Meta entrega: faixa → quantidade).
 create table ig_demografia (

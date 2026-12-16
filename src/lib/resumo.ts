@@ -48,5 +48,6 @@ export type Resumo = {
     } | null;
   };
   fas: number;
+  fas_periodo: number;
   filtro: { ligado: boolean; desde: string | null };
 };
