@@ -30,16 +30,16 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
             </h1>
             <p>
               {origemTop && r.visitas > 0
-                ? `Quem mais trouxe gente foi ${nomeOrigem(origemTop.origem)}. ${Number.isFinite(taxa) ? `De cada 100 visitas, ${Math.round(taxa * 100)} viraram play.` : ""}`
+                ? `Taxa de conversão: ${porcento(taxa)} de quem abriu foi ouvir (${n(r.cliques)} de ${n(r.visitas)}). Quem mais trouxe gente foi ${nomeOrigem(origemTop.origem)}.`
                 : "Crie um link em Músicas e coloque na bio, nos stories ou nos anúncios: a INEZ descobre sozinha de onde cada pessoa veio."}
             </p>
           </div>
           <p style={{ margin: 0, display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <span className="chip">{n(r.cliques_pagos)} via anúncios, pelo Meta</span>
-            <span className="chip">{n(Math.max(0, r.cliques - r.cliques_pagos))} fora dos anúncios</span>
+            <span className="chip">{n(r.meta.conversoes)} conversões nos anúncios, pelo Meta</span>
+            <span className="chip">{n(r.cliques)} plays nos links da INEZ</span>
           </p>
         </section>
-        <section className="cartao vidro" style={{ flex: "5 1 300px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
+        <section className="cartao vidro" style={{ flex: "5 1 300px", display: "flex", flexDirection: "column", gap: 20 }}>
           <div className="cabeca" style={{ marginBottom: 0 }}>
             <h2>
               Conteúdo que mais rendeu
@@ -48,15 +48,15 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
             <span className="chip chip--quente">em breve: Pergunte à Inez</span>
           </div>
           {r.ig.top ? (
-            <a href={r.ig.top.link} target="_blank" rel="noopener" style={{ display: "flex", gap: 16, alignItems: "center", textDecoration: "none" }}>
+            <a href={r.ig.top.link} target="_blank" rel="noopener" style={{ display: "flex", gap: 20, alignItems: "center", textDecoration: "none", flex: 1 }}>
               {r.ig.top.miniatura ? (
-                <img src={r.ig.top.miniatura} alt="" width={72} height={72} style={{ borderRadius: 16, objectFit: "cover", flex: "0 0 72px" }} />
+                <img src={r.ig.top.miniatura} alt="" width={132} height={132} style={{ borderRadius: 20, objectFit: "cover", flex: "0 0 132px", background: "var(--soft)" }} />
               ) : (
-                <span aria-hidden="true" style={{ width: 72, height: 72, borderRadius: 16, background: "var(--soft)", flex: "0 0 72px" }} />
+                <span aria-hidden="true" style={{ width: 132, height: 132, borderRadius: 20, background: "var(--soft)", flex: "0 0 132px" }} />
               )}
               <span style={{ minWidth: 0 }}>
-                <span className="numero" style={{ fontSize: 22 }}>{compacto(r.ig.top.alcance)} <small>de alcance</small></span>
-                <span className="rotulo" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <span className="numero" style={{ fontSize: 30 }}>{compacto(r.ig.top.alcance)} <small>de alcance</small></span>
+                <span className="rotulo" style={{ display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden", marginTop: 6 }}>
                   {r.ig.top.legenda || r.ig.top.formato}
                 </span>
               </span>
@@ -69,10 +69,10 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
 
       <div className="linha">
         <Stat rotulo="Investido em anúncios neste mês" valor={brl(r.meta.gasto_mes)} chip={r.meta.lido_em ? `lido do Meta ${dataHora(r.meta.lido_em)}` : "Meta não conectado"} />
-        <Stat rotulo="Conversões nos últimos 28 dias, como o Meta conta" valor={n(r.meta.conversoes)} />
+        <Stat rotulo="Conversões nos últimos 28 dias: o evento que cada campanha otimiza, pelo Meta" valor={n(r.meta.conversoes)} />
         <Stat rotulo="Custo médio por conversão (28 dias)" valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"} quente={Number.isFinite(custoConv)} />
         <Stat rotulo="De quem abriu o link, quantos foram ouvir" valor={porcento(taxa)} chip={`${n(r.cliques)} de ${n(r.visitas)}`} />
-        <Stat rotulo="Seguidores no Instagram" valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"} chip={ganho != null ? `${ganho >= 0 ? "+" : ""}${n(ganho)} no período` : "Instagram não conectado"} />
+        <Stat rotulo="Seguidores no Instagram" valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"} chip={ganho != null ? `${ganho >= 0 ? "+" : ""}${n(ganho)} no período` : r.ig.seguidores != null ? "primeira leitura: a variação aparece amanhã" : "Instagram não conectado"} />
       </div>
 
       {/* Nível 2 — manager, produtor e artista */}

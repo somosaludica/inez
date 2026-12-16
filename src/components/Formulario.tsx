@@ -38,7 +38,7 @@ export function Formulario({
 function Enviar({ children, classe }: { children: React.ReactNode; classe: string }) {
   const { pending } = useFormStatus();
   return (
-    <button type="submit" className={classe} disabled={pending}>
+    <button type="submit" className={classe} disabled={pending} aria-busy={pending || undefined}>
       {pending ? "um instante…" : children}
     </button>
   );

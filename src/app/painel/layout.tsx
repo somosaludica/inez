@@ -4,6 +4,8 @@ import { sessao } from "@/lib/sessao";
 import { Trilho } from "@/components/Trilho";
 import { Icone } from "@/components/Icone";
 import { sair, trocarArtista, trocarTema } from "./acoes";
+import { Suspense } from "react";
+import { BotaoForm, SinalDeClique } from "@/components/SinalDeClique";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +14,9 @@ export default async function LayoutPainel({ children }: { children: React.React
   const outroTema = s.tema === "claro" ? "escuro" : "claro";
   return (
     <div className="inez" data-tema={s.tema}>
+      <Suspense fallback={null}>
+        <SinalDeClique />
+      </Suspense>
       <header className="topo">
         <Link href="/painel" className="marca">
           <span className="marca__ponto" aria-hidden="true" />
@@ -30,9 +35,7 @@ export default async function LayoutPainel({ children }: { children: React.React
                   </option>
                 ))}
               </select>
-              <button className="pilula vidro" type="submit">
-                abrir
-              </button>
+              <BotaoForm className="pilula vidro">abrir</BotaoForm>
             </form>
           ) : s.atual ? (
             <span className="pilula vidro">{s.atual.nome}</span>
@@ -53,14 +56,14 @@ export default async function LayoutPainel({ children }: { children: React.React
           </Link>
           <form action={trocarTema}>
             <input type="hidden" name="tema" value={outroTema} />
-            <button className="pilula vidro redondo" type="submit" aria-label={`Mudar para o tema ${outroTema}`}>
+            <BotaoForm className="pilula vidro redondo" aria-label={`Mudar para o tema ${outroTema}`}>
               <Icone nome="tema" tamanho={18} />
-            </button>
+            </BotaoForm>
           </form>
           <form action={sair}>
-            <button className="pilula vidro redondo" type="submit" aria-label="Sair">
+            <BotaoForm className="pilula vidro redondo" aria-label="Sair">
               <Icone nome="sair" tamanho={18} />
-            </button>
+            </BotaoForm>
           </form>
         </div>
       </header>

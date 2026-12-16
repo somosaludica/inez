@@ -79,7 +79,7 @@ export async function lerAgora(_: Retorno | null): Promise<Retorno> {
   revalidatePath("/painel", "layout");
   if (!r.length) return { ok: false, msg: "Nada conectado para ler." };
   const ruins = r.filter((x) => !x.ok);
-  return ruins.length ? { ok: false, msg: ruins.map((x) => `${x.rede === "meta_ads" ? "Anúncios" : "Instagram"}: ${x.msg}`).join(" · ") } : { ok: true, msg: "Tudo lido agora." };
+  return ruins.length ? { ok: false, msg: ruins.map((x) => `${x.rede === "meta_ads" ? "Anúncios" : "Instagram"}: ${x.msg}`).join(" · ") } : { ok: true, msg: `Tudo lido agora. ${r.map((x) => `${x.rede === "meta_ads" ? "Anúncios" : "Instagram"}: ${x.msg}`).join(" · ")}` };
 }
 
 /** Guarda o acesso de anúncios colado à mão (token de usuário de sistema do portfólio). Só o dono; fica só no servidor. */

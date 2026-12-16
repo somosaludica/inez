@@ -174,8 +174,10 @@ export async function listarContas(token: string) {
   try {
     const appToken = `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`;
     const r = await fetch(`https://graph.facebook.com/${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
-    const j = (await r.json()) as { data?: { type?: string; scopes?: string[]; granular_scopes?: { scope: string; target_ids?: string[] }[] }; error?: { message?: string } };
+    const j = (await r.json()) as { data?: { is_valid?: boolean; type?: string; scopes?: string[]; granular_scopes?: { scope: string; target_ids?: string[] }[] }; error?: { message?: string } };
     if (j.error) avisos.push(`debug_token: ${j.error.message}`);
+    // Acesso que o Meta já invalidou (login refeito, app removido): não adianta perguntar mais nada com ele.
+    if (j.data && j.data.is_valid === false) return { anuncios: [], instagram: [], avisos: [] as string[], invalido: true };
     for (const g of j.data?.granular_scopes ?? []) {
       if (g.scope === "ads_read" || g.scope === "ads_management") idsAd.push(...(g.target_ids ?? []));
       if (g.scope === "instagram_basic" || g.scope === "instagram_manage_insights") idsIg.push(...(g.target_ids ?? []));
@@ -239,7 +241,7 @@ export async function listarContas(token: string) {
     const paginas = await todas<PaginaIg>("me/accounts", token, { fields: "id,name,instagram_business_account{id,username,followers_count,profile_picture_url}", limit: "100" }).catch(() => [] as PaginaIg[]);
     instagram.push(...paginas.filter((p) => p.instagram_business_account).map((p) => ({ pagina: p.name, ...p.instagram_business_account! })));
   }
-  return { anuncios, instagram, avisos };
+  return { anuncios, instagram, avisos, invalido: false };
 }
 
 /** Confere uma conta de anúncios pelo número: só passa se este acesso consegue ler a conta. */

@@ -63,7 +63,7 @@ export default async function Deck({ searchParams }: { searchParams: Promise<Bus
   };
 
   const resumo: string[] = [];
-  if (r.visitas) resumo.push(`${n(r.visitas)} visitas aos links e ${n(r.cliques)} plays: de cada 100 pessoas que abriram, ${Math.round(taxa * 100)} foram ouvir.`);
+  if (r.visitas) resumo.push(`${n(r.visitas)} visitas aos links e ${n(r.cliques)} plays: taxa de conversão de ${Math.round(taxa * 100)}% (de quem abriu, quantos foram ouvir).`);
   if (origemTop && r.visitas) resumo.push(`${nomeOrigem(origemTop.origem)} trouxe ${Math.round((origemTop.visitas / r.visitas) * 100)}% das visitas.`);
   if (temMeta) resumo.push(`${brl(r.meta.gasto)} investidos em anúncios, ${n(r.meta.conversoes)} conversões como o Meta conta${Number.isFinite(cpa) ? `, ${brl(cpa)} cada` : ""}.`);
   if (temIg && r.ig.seguidores_antes != null) {

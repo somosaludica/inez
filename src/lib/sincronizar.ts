@@ -167,6 +167,21 @@ export async function lerInstagram(admin: SupabaseClient, c: Conexao): Promise<n
   return midias.length;
 }
 
+/** Procura, na conta do artista, outro acesso guardado que consiga ler este ativo. Instagram só usa acessos de login; anúncios preferem o colado à mão. */
+async function outroAcesso(admin: SupabaseClient, c: Conexao): Promise<string | null> {
+  const { data: art } = await admin.from("artistas").select("conta_id").eq("id", c.artista_id).single();
+  if (!art?.conta_id) return null;
+  const { data: tokens } = await admin.from("tokens_externos").select("id, token, usuario_externo, criado_em").eq("conta_id", art.conta_id).eq("rede", "meta_ads").order("criado_em", { ascending: false }).limit(8);
+  const manual = (t: { usuario_externo: string }) => t.usuario_externo.startsWith("manual:");
+  const candidatos = (tokens ?? []).filter((t) => t.id !== c.token_id && (c.rede === "instagram" ? !manual(t) : true)).sort((a, b) => Number(manual(b)) - Number(manual(a)));
+  const campos = c.rede === "instagram" ? "id,username,followers_count" : "id,name";
+  for (const t of candidatos) {
+    const leu = await graph(c.externo_id, t.token, { fields: campos }).then(() => true).catch(() => false);
+    if (leu) return t.id;
+  }
+  return null;
+}
+
 /** Lê uma conexão (ou todas, no cron) e grava o estado. */
 export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string }) {
   let q = admin.from("conexoes").select("id, artista_id, rede, externo_id, token_id").in("rede", ["meta_ads", "instagram"]).neq("externo_id", "").in("estado", ["conectada", "erro"]);
@@ -179,6 +194,20 @@ export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: st
       await marcar(admin, c, null);
       resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: c.rede === "meta_ads" && ultimoResumo ? `${qtd} registros; conversões por evento em 30 dias: ${ultimoResumo}` : `${qtd} registros` });
     } catch (e) {
+      // O acesso desta conexão falhou (login refeito, app removido). Antes de dar erro, tenta outro acesso da conta que leia este ativo.
+      const outro = await outroAcesso(admin, c).catch(() => null);
+      if (outro) {
+        try {
+          const c2 = { ...c, token_id: outro };
+          const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c2) : await lerInstagram(admin, c2);
+          await admin.from("conexoes").update({ token_id: outro }).eq("id", c.id);
+          await marcar(admin, c, null);
+          resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: `${qtd} registros` });
+          continue;
+        } catch {
+          /* fica com o erro original */
+        }
+      }
       await marcar(admin, c, e);
       resultado.push({ rede: c.rede, artista: c.artista_id, ok: false, msg: e instanceof Error ? e.message : "erro" });
     }
