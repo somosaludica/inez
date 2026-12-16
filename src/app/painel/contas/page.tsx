@@ -28,6 +28,12 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
   const token = tokens.find((t) => !t.usuario_externo.startsWith(MANUAL)) ?? manual;
   // Junta o que cada acesso enxerga: o login do Instagram e o login dos anúncios são separados.
   const listas = await Promise.all(tokens.map((t) => listarContas(t.token).catch(() => null)));
+  // Acesso que o Meta invalidou e que nenhuma conexão usa: sai da lista para a página não perder tempo com ele.
+  for (const [i, l] of listas.entries()) {
+    if (!l?.invalido) continue;
+    const { count } = await admin.from("conexoes").select("id", { count: "exact", head: true }).eq("token_id", tokens[i].id);
+    if (!count) await admin.from("tokens_externos").delete().eq("id", tokens[i].id);
+  }
   const opcoes = token
     ? {
         anuncios: [...new Map(listas.flatMap((l) => l?.anuncios ?? []).map((c) => [c.id, c])).values()],
