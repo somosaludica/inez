@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { graph, lerContaAnuncio, tokensDoUsuario } from "@/lib/graph";
+import { conferirTokenAnuncios, graph, lerContaAnuncio, MANUAL, tokensDoUsuario } from "@/lib/graph";
 import { sincronizar } from "@/lib/sincronizar";
 
 type Retorno = { ok: boolean; msg: string };
@@ -21,7 +21,7 @@ export async function escolherConta(_: Retorno | null, form: FormData): Promise<
   let valor = String(form.get("conta") ?? "");
   // Reserva: número da conta digitado. Só vale se o acesso do Meta consegue ler essa conta.
   const numero = String(form.get("numero") ?? "").replace(/\D/g, "");
-  const tokens = await tokensDoUsuario(admin, s.uid);
+  const tokens = await tokensDoUsuario(admin, s.uid, s.atual.conta_id);
   if (rede === "meta_ads" && numero) {
     if (!/^\d{5,25}$/.test(numero)) return { ok: false, msg: "Número da conta inválido." };
     if (!tokens.length) return { ok: false, msg: "Conecte os anúncios primeiro." };
@@ -77,4 +77,29 @@ export async function lerAgora(_: Retorno | null): Promise<Retorno> {
   if (!r.length) return { ok: false, msg: "Nada conectado para ler." };
   const ruins = r.filter((x) => !x.ok);
   return ruins.length ? { ok: false, msg: ruins.map((x) => `${x.rede === "meta_ads" ? "Anúncios" : "Instagram"}: ${x.msg}`).join(" · ") } : { ok: true, msg: "Tudo lido agora." };
+}
+
+/** Guarda o acesso de anúncios colado à mão (token de usuário de sistema do portfólio). Só o dono; fica só no servidor. */
+export async function salvarTokenAnuncios(_: Retorno | null, form: FormData): Promise<Retorno> {
+  const s = await sessaoComArtista();
+  if (!PODE.equipe(s.papel)) return { ok: false, msg: "Só o dono da conta guarda esse acesso." };
+  const token = String(form.get("token") ?? "").trim();
+  if (!/^[A-Za-z0-9_\-|]{50,600}$/.test(token)) return { ok: false, msg: "Isso não parece um token do Meta. Copie o texto inteiro, sem espaços." };
+  const c = await conferirTokenAnuncios(token);
+  if (!c.ok) return { ok: false, msg: c.msg };
+  const admin = adminClient();
+  const { data: novo, error } = await admin
+    .from("tokens_externos")
+    .insert({ conta_id: s.atual.conta_id, rede: "meta_ads", usuario_externo: `${MANUAL}${c.nome}`, token, expira_em: null, criado_por: s.uid })
+    .select("id")
+    .single();
+  if (error || !novo) return { ok: false, msg: "Não deu para guardar. Tente de novo." };
+  // Conexões de anúncios que usavam um acesso colado antes passam para o novo; os antigos saem.
+  const { data: velhos } = await admin.from("tokens_externos").select("id").eq("conta_id", s.atual.conta_id).eq("rede", "meta_ads").like("usuario_externo", `${MANUAL}%`).neq("id", novo.id);
+  for (const v of velhos ?? []) {
+    await admin.from("conexoes").update({ token_id: novo.id }).eq("token_id", v.id);
+    await admin.from("tokens_externos").delete().eq("id", v.id);
+  }
+  revalidatePath("/painel/contas");
+  return { ok: true, msg: `Acesso guardado: ${c.nome}. Agora escolha a conta de anúncios abaixo.` };
 }

@@ -1,9 +1,9 @@
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { listarContas, metaConfigurado, tokensDoUsuario } from "@/lib/graph";
+import { listarContas, MANUAL, metaConfigurado, tokensDoUsuario } from "@/lib/graph";
 import { dataHora } from "@/lib/formato";
 import { Formulario } from "@/components/Formulario";
-import { escolherConta, lerAgora } from "./acoes";
+import { escolherConta, lerAgora, salvarTokenAnuncios } from "./acoes";
 
 export const metadata = { title: "Contas" };
 
@@ -23,8 +23,9 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
   const { data: conexoes } = await s.supabase.from("conexoes").select("rede, externo_id, nome, estado, ultima_leitura, erro").eq("artista_id", s.atual.id);
   const de = (rede: string) => (conexoes ?? []).find((c) => c.rede === rede && c.externo_id);
   const admin = adminClient();
-  const tokens = metaConfigurado() ? await tokensDoUsuario(admin, s.uid) : [];
-  const token = tokens[0] ?? null;
+  const tokens = metaConfigurado() ? await tokensDoUsuario(admin, s.uid, s.atual.conta_id) : [];
+  const manual = tokens.find((t) => t.usuario_externo.startsWith(MANUAL)) ?? null;
+  const token = tokens.find((t) => !t.usuario_externo.startsWith(MANUAL)) ?? manual;
   // Junta o que cada acesso enxerga: o login do Instagram e o login dos anúncios são separados.
   const listas = await Promise.all(tokens.map((t) => listarContas(t.token).catch(() => null)));
   const opcoes = token
@@ -58,7 +59,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
               Login do Meta
               <small>
                 {token
-                  ? `conectado como ${token.usuario_externo}${token.expira_em ? ` · renove até ${dataHora(token.expira_em)}` : ""}`
+                  ? `conectado como ${token.usuario_externo.replace(MANUAL, "")}${token.expira_em ? ` · renove até ${dataHora(token.expira_em)}` : ""}`
                   : "são dois logins: um para o Instagram do artista e outro para a conta de anúncios"}
               </small>
             </h2>
@@ -80,6 +81,30 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
           )}
         </section>
       </div>
+
+      {PODE.equipe(s.papel) && metaConfigurado() ? (
+        <div className="linha">
+          <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
+            <div className="cabeca">
+              <h2>
+                Acesso de anúncios da Lúdica
+                <small>
+                  {manual
+                    ? `guardado: ${manual.usuario_externo.replace(MANUAL, "")} · vale para as contas de anúncios do portfólio`
+                    : "token de usuário de sistema do portfólio, gerado no Meta com o app INEZ e a permissão ads_read. Fica só no servidor e nunca aparece de volta."}
+                </small>
+              </h2>
+              {manual ? <span className="chip chip--ok">ok</span> : null}
+            </div>
+            <Formulario acao={salvarTokenAnuncios} botao={manual ? "trocar acesso" : "guardar acesso"} classe="pilula">
+              <label className="campo">
+                <span>Token do Meta</span>
+                <input name="token" type="password" autoComplete="off" spellCheck={false} placeholder="cole aqui o token gerado no Meta" />
+              </label>
+            </Formulario>
+          </section>
+        </div>
+      ) : null}
 
       <div className="linha">
         <section className="cartao vidro">
@@ -120,7 +145,7 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
           ) : null}
           {PODE.operar(s.papel) && opcoes && !opcoes.anuncios.length ? (
             <p className="aviso aviso--ruim" style={{ marginTop: 12, fontSize: 13 }}>
-              Nenhuma conta de anúncios veio no acesso. Clique em &quot;conectar anúncios&quot; acima e escolha a conta de {s.atual.nome}. Se já conectou, digite o número da conta e salve.
+              Nenhuma conta de anúncios veio no acesso. Guarde acima o acesso de anúncios da Lúdica e depois digite o número da conta de {s.atual.nome} e salve.
               {opcoes.avisos.length ? <span style={{ display: "block", marginTop: 6, opacity: 0.8 }}>Resposta do Meta: {opcoes.avisos.slice(0, 5).join(" · ")}</span> : null}
             </p>
           ) : null}

@@ -126,16 +126,31 @@ export async function tokenDoUsuario(admin: SupabaseClient, uid: string) {
   return data;
 }
 
-/** Acessos recentes de quem está logado: um do Instagram e um dos anúncios, cada um do seu login. */
-export async function tokensDoUsuario(admin: SupabaseClient, uid: string) {
-  const { data } = await admin
-    .from("tokens_externos")
-    .select("id, token, expira_em, usuario_externo, criado_em")
-    .eq("criado_por", uid)
-    .eq("rede", "meta_ads")
-    .order("criado_em", { ascending: false })
-    .limit(4);
-  return data ?? [];
+/** Marca de acesso colado à mão (token de usuário de sistema do portfólio da Lúdica). */
+export const MANUAL = "manual:";
+
+/** Acessos que valem para quem está logado: os dos logins dele e o acesso colado à mão da conta (vale para a equipe toda). */
+export async function tokensDoUsuario(admin: SupabaseClient, uid: string, contaId?: string) {
+  const campos = "id, token, expira_em, usuario_externo, criado_em";
+  const { data: meus } = await admin.from("tokens_externos").select(campos).eq("criado_por", uid).eq("rede", "meta_ads").not("usuario_externo", "like", `${MANUAL}%`).order("criado_em", { ascending: false }).limit(4);
+  const { data: manuais } = contaId
+    ? await admin.from("tokens_externos").select(campos).eq("conta_id", contaId).eq("rede", "meta_ads").like("usuario_externo", `${MANUAL}%`).order("criado_em", { ascending: false }).limit(1)
+    : { data: [] };
+  return [...(manuais ?? []), ...(meus ?? [])];
+}
+
+/** Confere um acesso colado à mão: precisa ser válido, do app INEZ e ter leitura de anúncios. Devolve o nome para mostrar. */
+export async function conferirTokenAnuncios(token: string): Promise<{ ok: true; nome: string } | { ok: false; msg: string }> {
+  const appToken = `${process.env.META_APP_ID}|${process.env.META_APP_SECRET}`;
+  const r = await fetch(`https://graph.facebook.com/${GRAPH}/debug_token?input_token=${encodeURIComponent(token)}&access_token=${encodeURIComponent(appToken)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+  const j = (await r.json().catch(() => ({}))) as { data?: { is_valid?: boolean; app_id?: string; type?: string; scopes?: string[]; granular_scopes?: { scope: string }[] }; error?: { message?: string } };
+  if (j.error || !j.data) return { ok: false, msg: `O Meta não reconheceu esse token: ${j.error?.message ?? "sem resposta"}` };
+  if (!j.data.is_valid) return { ok: false, msg: "O Meta diz que esse token não é válido (copiado pela metade ou revogado)." };
+  if (String(j.data.app_id) !== String(process.env.META_APP_ID)) return { ok: false, msg: "Esse token é de outro app. Ao gerar, escolha o app INEZ." };
+  const perms = new Set([...(j.data.scopes ?? []), ...(j.data.granular_scopes ?? []).map((g) => g.scope)]);
+  if (!perms.has("ads_read") && !perms.has("ads_management")) return { ok: false, msg: `Esse token não tem leitura de anúncios (ads_read). Veio com: ${[...perms].join(", ") || "nenhuma permissão"}.` };
+  const eu = await graph<{ id?: string; name?: string }>("me", token, { fields: "id,name" }).catch(() => ({}) as { id?: string; name?: string });
+  return { ok: true, nome: `${eu.name ?? "usuário de sistema"} (${eu.id ?? "?"})` };
 }
 
 export type ContaAnuncio = { id: string; account_id: string; name: string; account_status: number; currency: string };

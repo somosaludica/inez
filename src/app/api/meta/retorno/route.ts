@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
       .single();
     if (error || !novo) return destino("erro=salvar");
     // Limpa acessos antigos desta pessoa que nenhuma conexão usa. Os 3 mais recentes ficam: Instagram e anúncios têm logins separados.
-    const { data: velhos } = await admin.from("tokens_externos").select("id").eq("criado_por", s.uid).eq("rede", "meta_ads").neq("id", novo.id).order("criado_em", { ascending: false });
+    const { data: velhos } = await admin.from("tokens_externos").select("id").eq("criado_por", s.uid).eq("rede", "meta_ads").neq("id", novo.id).not("usuario_externo", "like", "manual:%").order("criado_em", { ascending: false });
     for (const v of (velhos ?? []).slice(3)) {
       const { count } = await admin.from("conexoes").select("id", { count: "exact", head: true }).eq("token_id", v.id);
       if (!count) await admin.from("tokens_externos").delete().eq("id", v.id);
