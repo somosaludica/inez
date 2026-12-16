@@ -7,6 +7,7 @@ import { sessao, COOKIE_ARTISTA } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
 import { slugDe, RESERVADOS } from "@/lib/slug";
 import { SITE } from "@/lib/site";
+import { criarConvite, CONVITE_VALE_DIAS } from "@/lib/convite";
 
 type Retorno = { ok: boolean; msg: string; link?: string };
 
@@ -54,17 +55,29 @@ export async function convidar(_: Retorno | null, form: FormData): Promise<Retor
     if (papel === "artista" && !s.artistas.some((a) => a.id === artista && a.conta_id === conta)) return { ok: false, msg: "Escolha qual artista essa pessoa vê." };
 
     const admin = adminClient();
-    const volta = { redirectTo: `${SITE}/auth/confirmar` };
-    const { data: existente } = await admin.from("perfis").select("id").ilike("email", email).maybeSingle();
-    const tipo = existente ? "magiclink" : "invite";
-    const g = await admin.auth.admin.generateLink({ type: tipo, email, options: volta });
-    if (g.error || !g.data.user) return { ok: false, msg: `Não deu para gerar o acesso: ${g.error?.message ?? "erro"}` };
-    await darPapel(s, conta, g.data.user.id, papel, papel === "artista" ? artista : null);
+    // Acha o login pelo e-mail; se não existir, cria (já confirmado, sem senha: a pessoa cria pelo convite).
+    let uid = "";
+    const { data: perfil } = await admin.from("perfis").select("id").ilike("email", email).maybeSingle();
+    if (perfil) uid = perfil.id;
+    if (!uid) {
+      const novo = await admin.auth.admin.createUser({ email, email_confirm: true });
+      if (novo.data.user) uid = novo.data.user.id;
+      else if (/already|exists|registered/i.test(novo.error?.message ?? "")) {
+        // Login criado antes (por um convite antigo) mas ainda sem perfil: procura na lista de logins.
+        for (let pagina = 1; pagina <= 10 && !uid; pagina++) {
+          const { data } = await admin.auth.admin.listUsers({ page: pagina, perPage: 200 });
+          uid = data.users.find((u) => u.email?.toLowerCase() === email)?.id ?? "";
+          if (!data.users.length) break;
+        }
+      }
+      if (!uid) return { ok: false, msg: `Não deu para criar o acesso: ${novo.error?.message ?? "erro"}` };
+    }
+    await darPapel(s, conta, uid, papel, papel === "artista" ? artista : null);
     revalidatePath("/painel/equipe");
-    const link = `${SITE}/auth/confirmar?token_hash=${g.data.properties.hashed_token}&type=${tipo}`;
+    const link = `${SITE}/convite/${criarConvite(uid)}`;
     return {
       ok: true,
-      msg: existente ? "A pessoa já tinha login; papel adicionado. Link de acesso (vale uma vez):" : "Acesso criado. Mande este link para a pessoa (vale uma vez, por 24 horas):",
+      msg: `Pronto. Mande este link para a pessoa: ela cria a própria senha e entra. Vale ${CONVITE_VALE_DIAS} dias e uma vez só.${perfil ? " (Ela já tinha login: o link serve para criar uma senha nova.)" : ""}`,
       link,
     };
   } catch (e) {

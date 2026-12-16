@@ -26,7 +26,7 @@ export default async function Equipe() {
           <div className="cabeca">
             <h2>
               Dar acesso
-              <small>gera um link de uso único para você mandar à pessoa; nenhum e-mail sai sozinho</small>
+              <small>gera um link para a pessoa criar a própria senha (vale 7 dias, uma vez). Esqueceu a senha? Gere de novo com o mesmo e-mail</small>
             </h2>
           </div>
           <Convite acao={convidar} artistas={s.artistas.map((a) => ({ id: a.id, nome: a.nome }))} />

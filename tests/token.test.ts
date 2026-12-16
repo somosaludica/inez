@@ -19,3 +19,17 @@ test("prova adulterada não vale", () => {
   assert.equal(conferirToken("abc"), null);
   assert.equal(conferirToken(""), null);
 });
+
+import { conferirConvite, criarConvite } from "../src/lib/convite.ts";
+
+test("convite: vale 7 dias, recusa assinatura mexida", () => {
+  const uid = "11111111-2222-3333-4444-555555555555";
+  const agora = Date.now();
+  const t = criarConvite(uid, agora);
+  assert.equal(conferirConvite(t, agora + 3600_000)?.uid, uid);
+  assert.equal(conferirConvite(t, agora + 6 * 86400_000)?.uid, uid);
+  assert.equal(conferirConvite(t, agora + 8 * 86400_000), null);
+  assert.equal(conferirConvite(t.replace(uid, "11111111-2222-3333-4444-555555555556"), agora), null);
+  assert.equal(conferirConvite(t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"), agora), null);
+  assert.equal(conferirConvite("lixo", agora), null);
+});
