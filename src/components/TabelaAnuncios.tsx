@@ -25,7 +25,8 @@ const ESTADOS: Record<string, string> = { ACTIVE: "ativa", PAUSED: "pausada", CA
 function nomeEvento(e: string | undefined): string {
   if (!e) return "";
   if (/^offsite_conversion\.custom\.\d+$/.test(e)) return "conversão personalizada";
-  const fim = (e.split(".").pop() ?? e).replace(/^fb_pixel_/, "");
+  // "(total de eventos personalizados)" é o mesmo evento, lido de outro campo do Meta: o nome mostrado é um só.
+  const fim = (e.replace(/ \(total de eventos personalizados\)$/, "").split(".").pop() ?? e).replace(/^fb_pixel_/, "");
   return NOMES[fim.toLowerCase()] ?? fim.replace(/_/g, " ");
 }
 
@@ -38,7 +39,7 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
   const [ordem, setOrdem] = useState<{ col: Coluna; desc: boolean }>({ col: "gasto", desc: true });
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
 
-  const res = (a: Anuncio) => extras[a.id]?.resultado ?? a.conversoes;
+  const res = (a: Anuncio) => (a.conversoes > 0 ? a.conversoes : (extras[a.id]?.resultado ?? 0));
   const valor = (x: { nome: string; gasto: number; impressoes: number; cliques: number; resultado: number }, col: Coluna): number | string =>
     col === "nome" ? x.nome.toLowerCase() : col === "custo" ? (x.resultado ? x.gasto / x.resultado : Number.POSITIVE_INFINITY) : x[col];
   const comparar = <T extends { nome: string; gasto: number; impressoes: number; cliques: number; resultado: number }>(a: T, b: T) => {
@@ -64,9 +65,10 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
         impressoes: itens.reduce((t, a) => t + a.impressoes, 0),
         cliques: itens.reduce((t, a) => t + a.cliques, 0),
         conversoes: itens.reduce((t, a) => t + a.conversoes, 0),
-        // Só soma resultados quando todos os anúncios da campanha contam a mesma coisa.
-        resultado: eventos.length <= 1 ? itens.reduce((t, a) => t + res(a), 0) : 0,
-        misto: eventos.length > 1,
+        // Campanha de conversão: soma as conversões, mesmo com eventos diferentes (Ouvir, Hypeddit...).
+        // Campanha de alcance, cliques etc.: soma o resultado só se todos os anúncios contam a mesma coisa.
+        resultado: itens.some((a) => a.conversoes > 0) ? itens.reduce((t, a) => t + a.conversoes, 0) : eventos.length <= 1 ? itens.reduce((t, a) => t + res(a), 0) : 0,
+        misto: eventos.length > 1 && !itens.some((a) => a.conversoes > 0),
         eventos,
         estado,
       };
@@ -130,7 +132,7 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
                 <td className="num">{n(g.cliques)}</td>
                 <td className="num">
                   {g.misto ? "vários" : n(g.resultado)}
-                  <span className="mudo" style={{ display: "block", fontSize: 12, fontWeight: 400 }}>{g.misto ? g.eventos.join(", ") : g.eventos[0] ?? "conversões"}</span>
+                  <span className="mudo" style={{ display: "block", fontSize: 12, fontWeight: 400 }}>{g.eventos.length ? g.eventos.join(", ") : "conversões"}</span>
                 </td>
                 <td className="num">{g.misto ? "—" : custo(g.gasto, g.resultado)}</td>
               </tr>
