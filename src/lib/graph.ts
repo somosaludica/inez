@@ -11,6 +11,12 @@ import { SITE } from "./site";
 // Fase 1: só leitura. Com META_CONFIG_ID, quem manda nas permissões é a configuração "INEZ leitura" no Meta.
 export const ESCOPOS = ["ads_read", "business_management", "instagram_basic", "instagram_manage_insights", "pages_show_list", "pages_read_engagement"];
 export const RETORNO = `${SITE}/api/meta/retorno`;
+/** Endereço de retorno do login: volta para o mesmo endereço em que a pessoa está (oficial ou o provisório da Vercel). */
+const HOSTS_RETORNO = ["inez.somosaludica.com", "inez-six.vercel.app"];
+export function retornoDe(host: string | null | undefined): string {
+  const h = String(host ?? "").toLowerCase();
+  return HOSTS_RETORNO.includes(h) ? `https://${h}/api/meta/retorno` : RETORNO;
+}
 
 export function metaConfigurado(): boolean {
   return Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET);
@@ -44,8 +50,8 @@ export function lerState(state: string, nonce: string | undefined): { u: string;
 export const CONFIG_ANUNCIOS = process.env.META_CONFIG_ADS_ID ?? "1488786949300281";
 
 /** tipo "anuncios": login só da conta de anúncios (ads_read). Sem tipo: login do Instagram ("INEZ leitura"). */
-export function urlDoLogin(state: string, tipo?: string): string {
-  const q = new URLSearchParams({ client_id: process.env.META_APP_ID!, redirect_uri: RETORNO, state, response_type: "code" });
+export function urlDoLogin(state: string, tipo?: string, retorno = RETORNO): string {
+  const q = new URLSearchParams({ client_id: process.env.META_APP_ID!, redirect_uri: retorno, state, response_type: "code" });
   if (tipo === "anuncios" && CONFIG_ANUNCIOS) q.set("config_id", CONFIG_ANUNCIOS);
   else if (process.env.META_CONFIG_ID) q.set("config_id", process.env.META_CONFIG_ID);
   else q.set("scope", ESCOPOS.join(","));
@@ -94,9 +100,9 @@ export async function todas<T>(caminho: string, token: string, params: Record<st
 }
 
 /** Troca o código do login por um token de longa duração (60 dias). */
-export async function trocarCodigo(code: string): Promise<{ token: string; expira: Date | null }> {
+export async function trocarCodigo(code: string, retorno = RETORNO): Promise<{ token: string; expira: Date | null }> {
   const base = { client_id: process.env.META_APP_ID!, client_secret: process.env.META_APP_SECRET! };
-  const q1 = new URLSearchParams({ ...base, redirect_uri: RETORNO, code });
+  const q1 = new URLSearchParams({ ...base, redirect_uri: retorno, code });
   const r1 = await fetch(`https://graph.facebook.com/${GRAPH}/oauth/access_token?${q1}`, { signal: AbortSignal.timeout(15_000) });
   const j1 = (await r1.json()) as { access_token?: string; error?: { message?: string } };
   if (!j1.access_token) throw new ErroMeta(j1.error?.message ?? "o Meta não devolveu o acesso");

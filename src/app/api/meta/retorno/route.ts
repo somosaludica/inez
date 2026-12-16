@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sessao } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
-import { graph, lerState, trocarCodigo } from "@/lib/graph";
+import { graph, lerState, retornoDe, trocarCodigo } from "@/lib/graph";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   const artista = s.artistas.find((a) => a.id === st.a);
   if (!artista) return destino("erro=artista");
   try {
-    const { token, expira } = await trocarCodigo(q.get("code") ?? "");
+    const { token, expira } = await trocarCodigo(q.get("code") ?? "", retornoDe(req.headers.get("host")));
     const eu = await graph<{ id: string; name?: string }>("me", token, { fields: "id,name" });
     const admin = adminClient();
     // Unified login: cada login gera um acesso (de sistema, sem validade) para o portfólio que a pessoa escolheu.
