@@ -46,7 +46,9 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
   const conjuntos = await todas<{ id: string } & Conjunto>(`${c.externo_id}/adsets`, token, { fields: "id,promoted_object,optimization_goal", limit: "500" });
   const conjuntoDe = new Map(conjuntos.map((x) => [x.id, x]));
   const doPixel = new Set(conjuntos.filter((s) => art?.pixel_id && s.promoted_object?.pixel_id === art.pixel_id).map((s) => s.id));
-  const pegarTudo = !outros && doPixel.size === 0;
+  // Conta de anúncios usada só por este artista: entra tudo (conversão, alcance, engajamento...).
+  // Conta dividida entre artistas: entra só o que otimiza para o pixel deste artista.
+  const pegarTudo = !outros;
 
   type Acao = { action_type: string; value: string };
   type Linha = { date_start: string; ad_id: string; ad_name: string; adset_id: string; campaign_id: string; campaign_name: string; spend: string; impressions: string; reach: string; clicks: string; actions?: Acao[]; conversions?: Acao[]; results?: ResultadoMeta[] };
@@ -94,7 +96,8 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
     cliques: Number(l.clicks) || 0,
     conversoes: res.valor,
     // Guarda também o que foi contado como resultado e de qual evento, para conferência.
-    evento: res.valor ? res.evento : "",
+    evento: res.evento,
+    resultado: res.resultado,
     acoes: [...(l.actions ?? []), { action_type: "inez.resultado", value: String(res.valor), evento: res.evento }],
     lido_em: new Date().toISOString(),
     };
@@ -105,9 +108,19 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
   for (let i = 0; i < registros.length; i += 500) {
     const lote = registros.slice(i, i + 500);
     let { error } = await admin.from("meta_anuncios_dia").upsert(lote);
-    // Banco ainda sem a coluna "evento" (migração 0004 não rodada): grava sem ela.
-    if (error && /evento/.test(error.message)) ({ error } = await admin.from("meta_anuncios_dia").upsert(lote.map(({ evento: _e, ...resto }) => resto)));
+    // Banco ainda sem as colunas novas (migrações 0004/0005 não rodadas): grava sem elas.
+    if (error && /resultado/.test(error.message)) ({ error } = await admin.from("meta_anuncios_dia").upsert(lote.map(({ resultado: _r, ...resto }) => resto)));
+    if (error && /evento/.test(error.message)) ({ error } = await admin.from("meta_anuncios_dia").upsert(lote.map(({ evento: _e, resultado: _r, ...resto }) => resto)));
     if (error) throw new ErroMeta(error.message);
+  }
+  // Estado e objetivo das campanhas (ativa, pausada...). Tabela da migração 0005; sem ela, segue sem o estado.
+  try {
+    const campanhas = await todas<{ id: string; name?: string; effective_status?: string; objective?: string }>(`${c.externo_id}/campaigns`, token, { fields: "id,name,effective_status,objective", limit: "500" });
+    const usadas = new Set(registros.map((x) => x.campanha_id));
+    const linhasC = campanhas.filter((x) => usadas.has(x.id)).map((x) => ({ artista_id: c.artista_id, campanha_id: x.id, nome: x.name ?? "", estado: x.effective_status ?? "", objetivo: x.objective ?? "", lido_em: new Date().toISOString() }));
+    if (linhasC.length) await admin.from("meta_campanhas").upsert(linhasC);
+  } catch {
+    /* o estado da campanha é complemento: não derruba a leitura dos números */
   }
   return registros.length;
 }

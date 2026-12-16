@@ -49,7 +49,7 @@ test("conversão = resultado do Meta (evento que o conjunto otimiza)", () => {
     { action_type: "link_click", value: "2660" },
   ];
   // campo results do Meta manda
-  assert.deepEqual(resultadoDoAnuncio({ actions, results: [{ indicator: "conversions:offsite_conversion.fb_pixel_custom.Ouvir", values: [{ value: "14" }] }] }), { valor: 14, evento: "offsite_conversion.fb_pixel_custom.Ouvir" });
+  assert.deepEqual(resultadoDoAnuncio({ actions, results: [{ indicator: "conversions:offsite_conversion.fb_pixel_custom.Ouvir", values: [{ value: "14" }] }] }), { valor: 14, evento: "offsite_conversion.fb_pixel_custom.Ouvir", resultado: 14 });
   // campanha de alcance: não é conversão
   assert.equal(resultadoDoAnuncio({ actions, results: [{ indicator: "reach", values: [{ value: "9327" }] }] }).valor, 0);
   // sem results: conversão personalizada do conjunto
@@ -58,4 +58,7 @@ test("conversão = resultado do Meta (evento que o conjunto otimiza)", () => {
   assert.equal(resultadoDoAnuncio({ actions, conversions: [{ action_type: "offsite_conversion.fb_pixel_custom.Ouvir", value: "14" }] }, { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { custom_event_type: "OTHER", custom_event_str: "Ouvir" } }).valor, 14);
   // sem results: conjunto de alcance
   assert.equal(resultadoDoAnuncio({ actions }, { optimization_goal: "REACH" }).valor, 0);
+  // campanha de alcance: não conta conversão, mas guarda o resultado para a tabela
+  assert.deepEqual(resultadoDoAnuncio({ actions, results: [{ indicator: "reach", values: [{ value: "9327" }] }] }), { valor: 0, evento: "reach", resultado: 9327 });
+  assert.equal(resultadoDoAnuncio({ actions, reach: "500" }, { optimization_goal: "REACH" }).resultado, 500);
 });

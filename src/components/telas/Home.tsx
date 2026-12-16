@@ -4,9 +4,34 @@ import { brl, compacto, dataCurta, dataHora, divisao, n, nomeOrigem, porcento, M
 import { nomePlataforma } from "@/lib/plataformas";
 import { Barras, Grafico } from "@/components/Grafico";
 import type { Resumo } from "@/lib/resumo";
-import { TabelaAnuncios } from "@/components/TabelaAnuncios";
+import { TabelaAnuncios, type ExtraAnuncio } from "@/components/TabelaAnuncios";
+import { GraficoHome, type SerieLink } from "@/components/GraficoHome";
 
-export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, eventos = {}, caidas = [] }: { r: Resumo; checagens: { ok: boolean }[]; papel: Papel; nome: string; dias?: number; eventos?: Record<string, string>; caidas?: string[] }) {
+export function HomeView({
+  r,
+  anuncios,
+  antes = null,
+  checagens,
+  papel,
+  nome: nomeArtista,
+  dias = 28,
+  extras = {},
+  campanhas = {},
+  seriesLinks = [],
+  caidas = [],
+}: {
+  r: Resumo;
+  anuncios?: Resumo["meta"]["anuncios"];
+  antes?: Resumo | null;
+  checagens: { ok: boolean }[];
+  papel: Papel;
+  nome: string;
+  dias?: number;
+  extras?: Record<string, ExtraAnuncio>;
+  campanhas?: Record<string, { estado: string }>;
+  seriesLinks?: SerieLink[];
+  caidas?: string[];
+}) {
   const s = { papel };
   const taxa = divisao(r.cliques, r.visitas);
   const custoConv = divisao(r.meta.gasto, r.meta.conversoes);
@@ -93,11 +118,26 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, ev
       </div>
 
       <div className="linha">
-        <Stat rotulo="Investido em anúncios neste mês" valor={brl(r.meta.gasto_mes)} chip={r.meta.lido_em ? `lido do Meta ${dataHora(r.meta.lido_em)}` : "Meta não conectado"} />
-        <Stat rotulo={`Conversões nos últimos ${dias} dias: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} />
-        <Stat rotulo={`Custo médio por conversão (${dias} dias)`} valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"} quente={Number.isFinite(custoConv)} />
-        <Stat rotulo="De quem abriu o link, quantos foram ouvir" valor={porcento(taxa)} chip={`${n(r.cliques)} de ${n(r.visitas)}`} />
-        <Stat rotulo="Seguidores no Instagram" valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"} chip={ganho != null ? `${ganho >= 0 ? "+" : ""}${n(ganho)} no período` : r.ig.seguidores != null ? "primeira leitura: a variação aparece amanhã" : "Instagram não conectado"} />
+        <Stat rotulo={`Investido em anúncios nos últimos ${dias} dias`} valor={brl(r.meta.gasto)} chip={r.meta.lido_em ? undefined : "Meta não conectado"} delta={variacao(r.meta.gasto, antes?.meta.gasto, "neutro")} />
+        <Stat rotulo={`Conversões nos últimos ${dias} dias: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} delta={variacao(r.meta.conversoes, antes?.meta.conversoes)} />
+        <Stat
+          rotulo={`Custo médio por conversão (${dias} dias)`}
+          valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"}
+          quente={Number.isFinite(custoConv)}
+          delta={variacao(custoConv, antes ? divisao(antes.meta.gasto, antes.meta.conversoes) : undefined, "menor-melhor")}
+        />
+        <Stat
+          rotulo="De quem abriu o link, quantos foram ouvir"
+          valor={porcento(taxa)}
+          chip={`${n(r.cliques)} de ${n(r.visitas)}`}
+          delta={antes && antes.visitas > 0 && r.visitas > 0 ? pontos(taxa, divisao(antes.cliques, antes.visitas)) : undefined}
+        />
+        <Stat
+          rotulo="Seguidores no Instagram"
+          valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"}
+          chip={ganho != null ? undefined : r.ig.seguidores != null ? "variação aparece quando houver leitura de dias anteriores" : "Instagram não conectado"}
+          delta={ganho != null ? { texto: `${ganho >= 0 ? "+" : ""}${n(ganho)} no período`, tom: ganho > 0 ? "bom" : ganho < 0 ? "ruim" : "neutro" } : undefined}
+        />
       </div>
 
       {/* Nível 2 — manager, produtor e artista */}
@@ -109,18 +149,11 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, ev
         <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
           <div className="cabeca">
             <h2>
-              Visitas, plays e investimento por dia
-              <small>visitas e plays na mesma escala; investimento na escala dele. Passe o mouse ou toque para ver os números do dia</small>
+              Visitas, plays, conversões e investimento por dia
+              <small>visitas e plays dos links, conversões que o Meta atribui aos anúncios e investimento, cada grupo na sua escala. Passe o mouse ou toque para ver os números do dia</small>
             </h2>
           </div>
-          <Grafico
-            rotulos={r.serie.map((d) => dataCurta(d.d))}
-            series={[
-              { nome: "visitas", cor: "var(--text)", valores: r.serie.map((d) => d.visitas) },
-              { nome: "foram ouvir", cor: "#f3901f", valores: r.serie.map((d) => d.cliques) },
-              { nome: "investido", cor: "#c2353b", valores: r.serie.map((d) => Number(d.gasto)), formato: "brl", eixo: "b" },
-            ]}
-          />
+          <GraficoHome rotulos={r.serie.map((d) => dataCurta(d.d))} serie={r.serie} links={seriesLinks} />
         </section>
       </div>
       <div className="linha">
@@ -199,11 +232,11 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, ev
           <div className="cabeca">
             <h2>
               O que cada anúncio rendeu
-              <small>por campanha, como o Meta atribui. Toque na campanha para abrir os anúncios; a conversão é o evento que ela otimiza</small>
+              <small>por campanha, como o Meta atribui. Toque na campanha para abrir os anúncios e no título de uma coluna para ordenar. Resultado é o que cada campanha busca: conversão, alcance, cliques</small>
             </h2>
           </div>
-          {r.meta.anuncios.length ? (
-            <TabelaAnuncios anuncios={r.meta.anuncios} eventos={eventos} />
+          {(anuncios ?? r.meta.anuncios).length ? (
+            <TabelaAnuncios anuncios={anuncios ?? r.meta.anuncios} extras={extras} campanhas={campanhas} />
           ) : (
             <p className="vazio">
               Sem dados de anúncios.{" "}
@@ -256,7 +289,27 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, ev
   );
 }
 
-function Stat({ rotulo, valor, chip, quente }: { rotulo: string; valor: string; chip?: string; quente?: boolean }) {
+type Delta = { texto: string; tom: "bom" | "ruim" | "neutro" };
+
+/** Variação contra o período anterior de mesmo tamanho. "menor-melhor": cair é bom (custo). "neutro": sem juízo (investimento). */
+function variacao(atual: number, antes: number | undefined, modo: "maior-melhor" | "menor-melhor" | "neutro" = "maior-melhor"): Delta | undefined {
+  if (antes === undefined || !Number.isFinite(atual) || !Number.isFinite(antes)) return undefined;
+  if (antes === 0) return atual === 0 ? undefined : { texto: "sem dado no período anterior", tom: "neutro" };
+  const p = (atual - antes) / antes;
+  const subiu = p > 0.0005;
+  const caiu = p < -0.0005;
+  const tom = modo === "neutro" || (!subiu && !caiu) ? "neutro" : (modo === "maior-melhor" ? subiu : caiu) ? "bom" : "ruim";
+  return { texto: `${subiu ? "↑" : caiu ? "↓" : "="} ${Math.abs(p * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% vs. período anterior`, tom };
+}
+
+/** Diferença em pontos percentuais entre duas taxas. */
+function pontos(atual: number, antes: number): Delta | undefined {
+  if (!Number.isFinite(atual) || !Number.isFinite(antes)) return undefined;
+  const d = (atual - antes) * 100;
+  return { texto: `${d > 0.05 ? "↑" : d < -0.05 ? "↓" : "="} ${Math.abs(d).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} p.p. vs. período anterior`, tom: d > 0.05 ? "bom" : d < -0.05 ? "ruim" : "neutro" };
+}
+
+function Stat({ rotulo, valor, chip, quente, delta }: { rotulo: string; valor: string; chip?: string; quente?: boolean; delta?: Delta }) {
   return (
     <section className="cartao vidro stat">
       <p className="rotulo">{rotulo}</p>
@@ -264,7 +317,14 @@ function Stat({ rotulo, valor, chip, quente }: { rotulo: string; valor: string; 
         <p className="numero" style={quente ? { color: "var(--hot)" } : undefined}>
           {valor}
         </p>
-        <p style={{ margin: "12px 0 0", minHeight: 27 }}>{chip ? <span className="chip">{chip}</span> : null}</p>
+        <p style={{ margin: "12px 0 0", minHeight: 27, display: "flex", flexWrap: "wrap", gap: 6 }}>
+          {delta ? (
+            <span className="variacao" data-tom={delta.tom}>
+              {delta.texto}
+            </span>
+          ) : null}
+          {chip ? <span className="chip">{chip}</span> : null}
+        </p>
       </div>
     </section>
   );
