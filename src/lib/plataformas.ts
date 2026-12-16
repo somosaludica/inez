@@ -11,6 +11,12 @@ export const PLATAFORMAS = {
 
 export type ChavePlataforma = keyof typeof PLATAFORMAS;
 
+/**
+ * Logos oficiais (arquivos do kit de marca de cada plataforma, enviados pela Lúdica) em public/plataformas/.
+ * Plataforma sem arquivo aparece pelo nome, em texto. Não desenhar logo de terceiro.
+ */
+export const LOGOS: Partial<Record<ChavePlataforma, string>> = {};
+
 export type PlataformaDoLink = { chave: string; url: string; auto?: boolean; ativo?: boolean };
 
 export function nomePlataforma(chave: string): string {

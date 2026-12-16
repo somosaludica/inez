@@ -97,6 +97,7 @@ export async function salvarLink(_: Retorno | null, form: FormData): Promise<Ret
       .update({
         titulo,
         subtitulo: String(form.get("subtitulo") ?? "").trim().slice(0, 140),
+        mensagem: String(form.get("mensagem") ?? "").replace(/\r\n/g, "\n").trim().slice(0, 280),
         slug,
         capa_url: capa || null,
         pede_contato: form.get("pede_contato") === "1",
@@ -104,7 +105,16 @@ export async function salvarLink(_: Retorno | null, form: FormData): Promise<Ret
         plataformas,
       })
       .eq("id", id);
-    if (error) return { ok: false, msg: error.code === "23505" ? "Já existe uma música com esse endereço." : `Não deu para salvar: ${error.message}` };
+    if (error)
+      return {
+        ok: false,
+        msg:
+          error.code === "23505"
+            ? "Já existe uma música com esse endereço."
+            : /mensagem/.test(error.message)
+              ? "Falta rodar a migração 0003 no Supabase para salvar a mensagem."
+              : `Não deu para salvar: ${error.message}`,
+      };
     revalidatePath(`/painel/musicas/${id}`);
     revalidatePath("/painel/musicas");
     return { ok: true, msg: "Salvo. A página do fã já está atualizada." };

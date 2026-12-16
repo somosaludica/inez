@@ -352,3 +352,12 @@ img { display: block; max-width: 100%; }
 @media (min-width: 1000px) and (min-height: 560px) {
 	.ines-front, .ines-back { width: 100%; max-width: 520px; margin-left: 0; }
 }
+
+/* ---------- mensagem do artista e contraste no destaque ---------- */
+.ines-msg { margin: 18px 0 0; max-width: 46ch; font-size: 1rem; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; opacity: .92; }
+@media (min-width: 640px) { .ines-msg { font-size: 1.05rem; } }
+/* Texto sobre a cor de destaque: preto ou creme, o que contrastar (o destaque pode ser claro). */
+.ines-row { transition: color .25s ease; }
+.ines-row:hover, .ines-row:focus-visible, .ines-row:active { color: var(--on-accent, var(--paper)); }
+.ines-row:hover .ines-chev, .ines-row:focus-visible .ines-chev, .ines-row:active .ines-chev { color: var(--on-accent, var(--paper)); }
+.ines-row__name img { display: block; height: 28px; width: auto; max-width: 180px; object-fit: contain; }

@@ -86,6 +86,10 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
                   <small>Mudar quebra o link já divulgado.</small>
                 </label>
               </div>
+              <label className="campo">
+                <span>Mensagem para quem ouve (opcional, até 280 caracteres)</span>
+                <textarea name="mensagem" defaultValue={l.mensagem ?? ""} maxLength={280} rows={3} placeholder="aparece abaixo do título, na página do fã" />
+              </label>
               <CampoCapa valor={l.capa_url ?? ""} titulo={l.titulo} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px" }}>
                 <label className="troca">

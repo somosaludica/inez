@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { linkPorSlug } from "@/lib/registro";
-import { nomePlataforma, plataformasVisiveis, playlistValida } from "@/lib/plataformas";
+import { LOGOS, nomePlataforma, plataformasVisiveis, playlistValida, type ChavePlataforma } from "@/lib/plataformas";
 import { AVISO_PIXEL, TEXTO_CONSENTIMENTO } from "@/lib/textos";
 
 export const dynamic = "force-dynamic";
@@ -82,7 +82,7 @@ export default async function PaginaDoFa({ params }: Props) {
     <>
       <link rel="stylesheet" href="/fa.css" />
       <link rel="preload" href="/fonts/poppins-latin-700-normal.woff2" as="font" type="font/woff2" crossOrigin="" />
-      <style>{`:root{--panel:${artista.cor_painel};--accent:${artista.cor_destaque};--paper:${corDoTexto(artista.cor_painel)};}`}</style>
+      <style>{`:root{--panel:${artista.cor_painel};--accent:${artista.cor_destaque};--paper:${corDoTexto(artista.cor_painel)};--on-accent:${corDoTexto(artista.cor_destaque)};}`}</style>
       {artista.pixel_id ? (
         <script
           dangerouslySetInnerHTML={{
@@ -109,6 +109,7 @@ export default async function PaginaDoFa({ params }: Props) {
             <header className="ines-head">
               <h1 className="ines-title">{link.titulo}</h1>
               <p className="ines-sub">{subtitulo}</p>
+              {link.mensagem ? <p className="ines-msg">{link.mensagem}</p> : null}
             </header>
 
             {plataformas.length ? (
@@ -116,7 +117,9 @@ export default async function PaginaDoFa({ params }: Props) {
                 {plataformas.map((p, i) => (
                   <li key={p.chave} style={{ ["--i" as string]: i }}>
                     <a className="ines-row" href={ir(p.chave)} rel="noopener" aria-label={`ouvir no ${nomePlataforma(p.chave)}`} data-ines-go data-platform={p.chave} data-label={nomePlataforma(p.chave)}>
-                      <span className="ines-row__name">{nomePlataforma(p.chave)}</span>
+                      <span className="ines-row__name">
+                        {LOGOS[p.chave as ChavePlataforma] ? <img src={LOGOS[p.chave as ChavePlataforma]} alt={nomePlataforma(p.chave)} height={28} /> : nomePlataforma(p.chave)}
+                      </span>
                       <span className="ines-row__cta">
                         ouvir <span className="ines-chev" aria-hidden="true">&gt;&gt;&gt;</span>
                       </span>

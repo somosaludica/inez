@@ -13,6 +13,7 @@ export type Link = {
   slug: string;
   titulo: string;
   subtitulo: string;
+  mensagem?: string;
   capa_url: string | null;
   plataformas: unknown;
   pede_contato: boolean;
@@ -31,7 +32,8 @@ export type Artista = {
   ativo: boolean;
 };
 
-export const CAMPOS_LINK = "id, artista_id, slug, titulo, subtitulo, capa_url, plataformas, pede_contato, no_ar";
+// "*" para a página não quebrar se uma migração nova (ex.: mensagem) ainda não tiver rodado.
+export const CAMPOS_LINK = "*";
 export const CAMPOS_ARTISTA = "id, slug, nome, playlist_url, pixel_id, cor_painel, cor_destaque, filtro_ligado, ativo";
 
 /** Link no ar, com o artista. Usado pela página do fã e pelos avisos dela. */
