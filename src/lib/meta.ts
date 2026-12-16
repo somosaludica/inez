@@ -78,14 +78,14 @@ export async function enviar(admin: Admin, envioId: number): Promise<{ ok: boole
   const { data: item } = await admin.from("meta_envios").select("id, artista_id, payload, tentativas, estado").eq("id", envioId).single();
   if (!item || item.estado === "enviado") return { ok: true, msg: "já enviado" };
   const { data: art } = await admin.from("artistas").select("pixel_id").eq("id", item.artista_id).single();
-  const { data: seg } = await admin.from("artistas_segredos").select("capi_token, capi_codigo_teste").eq("artista_id", item.artista_id).maybeSingle();
+  const { data: seg } = await admin.from("artistas_segredos").select("*").eq("artista_id", item.artista_id).maybeSingle();
   if (!art?.pixel_id || !seg?.capi_token) {
     await admin.from("meta_envios").update({ estado: "descartado", resposta: "artista sem pixel ou token" }).eq("id", envioId);
     return { ok: false, msg: "artista sem pixel ou token" };
   }
 
   const corpo = new URLSearchParams({ data: JSON.stringify([item.payload]), access_token: seg.capi_token });
-  if (seg.capi_codigo_teste) corpo.set("test_event_code", seg.capi_codigo_teste);
+  if (testeValido(seg)) corpo.set("test_event_code", seg.capi_codigo_teste);
 
   let ok = false;
   let msg = "";
@@ -114,4 +114,13 @@ export async function enviar(admin: Admin, envioId: number): Promise<{ ok: boole
     })
     .eq("id", envioId);
   return { ok, msg };
+}
+
+/** Quanto tempo o código de teste do pixel vale depois de salvo. */
+export const TESTE_VALE_MS = 2 * 3600_000;
+
+/** O código de teste vale 2 horas a partir do último salvar em Ajustes. Vencido, os eventos voltam a contar para as campanhas. */
+export function testeValido(seg: { capi_codigo_teste?: string | null; atualizado_em?: string | null } | null | undefined): seg is { capi_codigo_teste: string; atualizado_em: string } {
+  if (!seg?.capi_codigo_teste || !seg.atualizado_em) return false;
+  return new Date(seg.atualizado_em).getTime() + TESTE_VALE_MS > Date.now();
 }

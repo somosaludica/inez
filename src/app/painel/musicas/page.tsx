@@ -35,7 +35,14 @@ export default async function Musicas() {
       <div className="linha">
         {(links ?? []).length === 0 ? (
           <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
-            <p className="vazio">Nenhum link ainda.</p>
+            <p className="vazio">
+              Nenhum link ainda.{" "}
+              {PODE.operar(s.papel) ? (
+                <Link className="pilula pilula--cheia" href="/painel/musicas/novo" style={{ marginLeft: 8 }}>
+                  criar o primeiro link
+                </Link>
+              ) : null}
+            </p>
           </section>
         ) : null}
         {(links ?? []).map((l) => {
@@ -73,6 +80,9 @@ export default async function Musicas() {
                 <a className="pilula" href={url} target="_blank" rel="noopener">
                   abrir
                 </a>
+                <Link className="pilula" href={`/painel/musicas/${l.id}#qr`}>
+                  QR code
+                </Link>
                 <Link className="pilula" href={`/painel/musicas/${l.id}`}>
                   {PODE.operar(s.papel) ? "editar" : "detalhes"}
                 </Link>

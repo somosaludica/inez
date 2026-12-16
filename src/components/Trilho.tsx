@@ -13,11 +13,12 @@ const ITENS = [
   { nome: "Contas", href: "/painel/contas", icone: "contas" },
 ];
 
-export function Trilho() {
+export function Trilho({ dono = false }: { dono?: boolean }) {
   const caminho = usePathname();
+  const itens = dono ? [...ITENS, { nome: "Equipe", href: "/painel/equipe", icone: "equipe" }] : ITENS;
   return (
     <nav className="trilho" aria-label="Seções">
-      {ITENS.map((i) => {
+      {itens.map((i) => {
         const ativo = i.href === "/painel" ? caminho === "/painel" : caminho.startsWith(i.href);
         return (
           <Link key={i.href} href={i.href} aria-current={ativo ? "page" : undefined}>

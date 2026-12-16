@@ -94,6 +94,7 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
     cliques: Number(l.clicks) || 0,
     conversoes: res.valor,
     // Guarda também o que foi contado como resultado e de qual evento, para conferência.
+    evento: res.valor ? res.evento : "",
     acoes: [...(l.actions ?? []), { action_type: "inez.resultado", value: String(res.valor), evento: res.evento }],
     lido_em: new Date().toISOString(),
     };
@@ -102,7 +103,10 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
   // Reescreve a janela lida: o Meta corrige números dos últimos dias.
   await admin.from("meta_anuncios_dia").delete().eq("artista_id", c.artista_id).eq("conta_anuncios", c.externo_id).gte("data", diasAtras(dias - 1));
   for (let i = 0; i < registros.length; i += 500) {
-    const { error } = await admin.from("meta_anuncios_dia").upsert(registros.slice(i, i + 500));
+    const lote = registros.slice(i, i + 500);
+    let { error } = await admin.from("meta_anuncios_dia").upsert(lote);
+    // Banco ainda sem a coluna "evento" (migração 0004 não rodada): grava sem ela.
+    if (error && /evento/.test(error.message)) ({ error } = await admin.from("meta_anuncios_dia").upsert(lote.map(({ evento: _e, ...resto }) => resto)));
     if (error) throw new ErroMeta(error.message);
   }
   return registros.length;
@@ -183,23 +187,23 @@ async function outroAcesso(admin: SupabaseClient, c: Conexao): Promise<string | 
 }
 
 /** Lê uma conexão (ou todas, no cron) e grava o estado. */
-export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string }) {
+export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string; dias?: number }) {
   let q = admin.from("conexoes").select("id, artista_id, rede, externo_id, token_id").in("rede", ["meta_ads", "instagram"]).neq("externo_id", "").in("estado", ["conectada", "erro"]);
   if (filtro?.artista) q = q.eq("artista_id", filtro.artista);
   const { data } = await q;
   const resultado: { rede: string; artista: string; ok: boolean; msg: string }[] = [];
   for (const c of (data ?? []) as Conexao[]) {
     try {
-      const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c) : await lerInstagram(admin, c);
+      const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c, filtro?.dias) : await lerInstagram(admin, c);
       await marcar(admin, c, null);
-      resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: c.rede === "meta_ads" && ultimoResumo ? `${qtd} registros; conversões por evento em 30 dias: ${ultimoResumo}` : `${qtd} registros` });
+      resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: c.rede === "meta_ads" && ultimoResumo ? `${qtd} registros; conversões por evento no período lido: ${ultimoResumo}` : `${qtd} registros` });
     } catch (e) {
       // O acesso desta conexão falhou (login refeito, app removido). Antes de dar erro, tenta outro acesso da conta que leia este ativo.
       const outro = await outroAcesso(admin, c).catch(() => null);
       if (outro) {
         try {
           const c2 = { ...c, token_id: outro };
-          const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c2) : await lerInstagram(admin, c2);
+          const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c2, filtro?.dias) : await lerInstagram(admin, c2);
           await admin.from("conexoes").update({ token_id: outro }).eq("id", c.id);
           await marcar(admin, c, null);
           resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: `${qtd} registros` });

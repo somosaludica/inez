@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
 import { playlistValida } from "@/lib/plataformas";
-import { GRAPH, montarEvento } from "@/lib/meta";
+import { GRAPH, montarEvento, testeValido } from "@/lib/meta";
 
 type Retorno = { ok: boolean; msg: string };
 
@@ -71,7 +71,7 @@ export async function salvarMeta(_: Retorno | null, form: FormData): Promise<Ret
       await admin.from("artistas_segredos").upsert({ artista_id: s.atual.id, capi_codigo_teste: teste || null, atualizado_em: new Date().toISOString() });
     }
     revalidatePath("/painel/ajustes");
-    return { ok: true, msg: "Salvo. O token fica guardado só no servidor; ninguém do painel consegue ler." };
+    return { ok: true, msg: teste ? "Salvo. O código de teste vale por 2 horas; depois disso os eventos voltam a contar para as campanhas." : "Salvo. O token fica guardado só no servidor; ninguém do painel consegue ler." };
   } catch (e) {
     return { ok: false, msg: e instanceof Error ? e.message : "erro" };
   }
@@ -82,7 +82,7 @@ export async function testarMeta(_: Retorno | null): Promise<Retorno> {
   try {
     const s = await operadorConfirmado();
     const admin = adminClient();
-    const { data: seg } = await admin.from("artistas_segredos").select("capi_token, capi_codigo_teste").eq("artista_id", s.atual.id).maybeSingle();
+    const { data: seg } = await admin.from("artistas_segredos").select("capi_token, capi_codigo_teste, atualizado_em").eq("artista_id", s.atual.id).maybeSingle();
     if (!s.atual.pixel_id || !seg?.capi_token) return { ok: false, msg: "Falta o ID do pixel ou o token." };
     // Teste com os mesmos dados que um fã de verdade manda: IP e navegador de quem clicou, cookie do Meta e identificador.
     const h = await headers();
@@ -95,7 +95,8 @@ export async function testarMeta(_: Retorno | null): Promise<Retorno> {
       visitante: `teste-${s.uid}`,
     });
     const corpo = new URLSearchParams({ data: JSON.stringify([evento]), access_token: seg.capi_token });
-    if (seg.capi_codigo_teste) corpo.set("test_event_code", seg.capi_codigo_teste);
+    const emTeste = testeValido(seg);
+    if (emTeste) corpo.set("test_event_code", seg.capi_codigo_teste!);
     const r = await fetch(`https://graph.facebook.com/${GRAPH}/${s.atual.pixel_id}/events`, { method: "POST", body: corpo, signal: AbortSignal.timeout(10_000) });
     const j = (await r.json().catch(() => ({}))) as { events_received?: number; error?: { message?: string; error_user_title?: string; error_user_msg?: string; code?: number; error_subcode?: number } };
     if (!r.ok) {
@@ -105,9 +106,9 @@ export async function testarMeta(_: Retorno | null): Promise<Retorno> {
     }
     return {
       ok: true,
-      msg: seg.capi_codigo_teste
+      msg: emTeste
         ? `Conexão ok: o Meta recebeu ${j.events_received ?? 0} evento. Ele aparece em Eventos de teste no Gerenciador de Eventos.`
-        : `Conexão ok: o Meta recebeu ${j.events_received ?? 0} evento. Sem código de teste, ele entra nos números reais do pixel.`,
+        : `Conexão ok: o Meta recebeu ${j.events_received ?? 0} evento. Sem código de teste válido, ele entra nos números reais do pixel.`,
     };
   } catch (e) {
     return { ok: false, msg: e instanceof Error ? e.message : "erro" };

@@ -6,6 +6,7 @@ import { Icone } from "@/components/Icone";
 import { sair, trocarArtista, trocarTema } from "./acoes";
 import { Suspense } from "react";
 import { BotaoForm, SinalDeClique } from "@/components/SinalDeClique";
+import { PODE } from "@/lib/sessao-tipos";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export default async function LayoutPainel({ children }: { children: React.React
         </div>
       </header>
       <div className="corpo">
-        <Trilho />
+        <Trilho dono={s.papel ? PODE.equipe(s.papel) : false} />
         <main className="principal">{children}</main>
       </div>
     </div>

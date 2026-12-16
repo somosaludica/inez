@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 
 type Retorno = { ok: boolean; msg: string } | null;
@@ -20,12 +20,28 @@ export function Formulario({
   style?: React.CSSProperties;
 }) {
   const [estado, enviar] = useActionState(acao, null);
+  // Sucesso vira um aviso no canto que some sozinho; erro fica parado ao lado do botão até a pessoa corrigir.
+  const [visivel, setVisivel] = useState(false);
+  useEffect(() => {
+    if (!estado?.ok) return;
+    setVisivel(true);
+    const t = setTimeout(() => setVisivel(false), 6000);
+    return () => clearTimeout(t);
+  }, [estado]);
   return (
     <form action={enviar} style={{ display: "flex", flexDirection: "column", gap: 16, ...style }}>
       {children}
-      {estado ? (
-        <p className={`aviso ${estado.ok ? "aviso--ok" : "aviso--ruim"}`} role={estado.ok ? "status" : "alert"}>
+      {estado && !estado.ok ? (
+        <p className="aviso aviso--ruim" role="alert">
           {estado.msg}
+        </p>
+      ) : null}
+      {estado?.ok && visivel ? (
+        <p className="torrada" role="status">
+          <span>{estado.msg}</span>
+          <button type="button" onClick={() => setVisivel(false)} aria-label="Fechar aviso">
+            ×
+          </button>
         </p>
       ) : null}
       <div>

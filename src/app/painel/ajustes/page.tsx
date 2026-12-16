@@ -1,6 +1,7 @@
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { adminClient } from "@/lib/supabase/admin";
 import { dataHora } from "@/lib/formato";
+import { testeValido, TESTE_VALE_MS } from "@/lib/meta";
 import { Formulario } from "@/components/Formulario";
 import { mudarFiltro, salvarArtista, salvarMeta, testarMeta } from "./acoes";
 
@@ -89,7 +90,13 @@ export default async function Ajustes() {
                 <label className="campo">
                   <span>Código de teste (opcional)</span>
                   <input name="capi_codigo_teste" defaultValue={seg?.capi_codigo_teste ?? ""} placeholder="TEST12345" />
-                  <small>Com código, os eventos vão só para Eventos de teste. Apague quando terminar de testar.</small>
+                  <small>
+                    {seg?.capi_codigo_teste
+                      ? testeValido(seg)
+                        ? `Em teste até ${dataHora(new Date(new Date(seg.atualizado_em).getTime() + TESTE_VALE_MS).toISOString())}: até lá os eventos vão só para Eventos de teste.`
+                        : "Este código já venceu (vale 2 horas): os eventos estão contando para as campanhas. Salve de novo para testar por mais 2 horas."
+                      : "Com código, os eventos vão só para Eventos de teste por 2 horas. Depois voltam a contar sozinhos."}
+                  </small>
                 </label>
               </div>
               <label className="campo">

@@ -148,3 +148,14 @@
   .barra-topo[data-ativa], .esqueleto__titulo, .esqueleto__bloco { animation: none }
   .pilula[data-indo]::before, .pilula[aria-busy="true"]::before, .trilho a[data-indo] .trilho__bola::after { animation-duration: 2s }
 }
+
+/* ---------- aviso que some, tabela agrupada, período ---------- */
+.torrada { position: fixed; right: 20px; bottom: 20px; z-index: 90; max-width: min(420px, calc(100vw - 40px)); margin: 0; display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; border-radius: 16px; background: var(--inv); color: var(--invt); font-size: 14px; line-height: 1.45; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35) }
+.torrada button { flex: 0 0 28px; width: 28px; height: 28px; margin: -4px -6px 0 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 20px; line-height: 1; cursor: pointer }
+@media (max-width: 760px) { .torrada { bottom: 92px; left: 20px; right: 20px } }
+.tabela__grupo td { font-weight: 600 }
+.tabela__abrir { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer }
+.tabela__seta { flex: 0 0 24px; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid var(--line); font-weight: 400 }
+.periodo { display: inline-flex; gap: 6px; flex-wrap: wrap }
+.periodo a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 13px; text-decoration: none; border: 1px solid var(--line); background: var(--card) }
+.periodo a[aria-current="true"] { background: var(--inv); color: var(--invt); border-color: transparent; font-weight: 600 }

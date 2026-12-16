@@ -4,8 +4,9 @@ import { brl, compacto, dataCurta, dataHora, divisao, n, nomeOrigem, porcento, M
 import { nomePlataforma } from "@/lib/plataformas";
 import { Barras, Grafico } from "@/components/Grafico";
 import type { Resumo } from "@/lib/resumo";
+import { TabelaAnuncios } from "@/components/TabelaAnuncios";
 
-export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo; checagens: { ok: boolean }[]; papel: Papel; nome: string }) {
+export function HomeView({ r, checagens, papel, nome: nomeArtista, dias = 28, eventos = {}, caidas = [] }: { r: Resumo; checagens: { ok: boolean }[]; papel: Papel; nome: string; dias?: number; eventos?: Record<string, string>; caidas?: string[] }) {
   const s = { papel };
   const taxa = divisao(r.cliques, r.visitas);
   const custoConv = divisao(r.meta.gasto, r.meta.conversoes);
@@ -16,12 +17,31 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
 
   return (
     <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+        <nav className="periodo" aria-label="Período">
+          {[7, 28, 90].map((d) => (
+            <Link key={d} href={d === 28 ? "/painel" : `/painel?dias=${d}`} aria-current={d === dias ? "true" : undefined}>
+              {d} dias
+            </Link>
+          ))}
+        </nav>
+        {caidas.length ? (
+          <p className="aviso aviso--ruim" role="alert" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+            <span>
+              {caidas.map((c) => (c === "meta_ads" ? "Os anúncios" : "O Instagram")).join(" e ")} {caidas.length > 1 ? "pararam" : "parou"} de ler: os números abaixo podem estar desatualizados.
+            </span>
+            <Link className="pilula" href="/painel/contas">
+              reconectar
+            </Link>
+          </p>
+        ) : null}
+      </div>
       {/* Nível 1 — artista */}
       <div className="linha" style={{ marginTop: 0 }}>
         <section className="heroi">
           <div>
             <p style={{ margin: "0 0 18px" }}>
-              <span className="chip">últimos 28 dias · {dataCurta(r.de)} a {dataCurta(r.ate)}</span>
+              <span className="chip">últimos {dias} dias · {dataCurta(r.de)} a {dataCurta(r.ate)}</span>
             </p>
             <h1>
               {r.visitas > 0
@@ -62,15 +82,20 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
               </span>
             </a>
           ) : (
-            <p className="rotulo">Conecte o Instagram em Contas para ver qual post puxou mais gente.</p>
+            <p className="rotulo" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
+              <span>Conecte o Instagram para ver qual post puxou mais gente.</span>
+              <Link className="pilula pilula--cheia" href="/painel/contas">
+                conectar Instagram
+              </Link>
+            </p>
           )}
         </section>
       </div>
 
       <div className="linha">
         <Stat rotulo="Investido em anúncios neste mês" valor={brl(r.meta.gasto_mes)} chip={r.meta.lido_em ? `lido do Meta ${dataHora(r.meta.lido_em)}` : "Meta não conectado"} />
-        <Stat rotulo="Conversões nos últimos 28 dias: o evento que cada campanha otimiza, pelo Meta" valor={n(r.meta.conversoes)} />
-        <Stat rotulo="Custo médio por conversão (28 dias)" valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"} quente={Number.isFinite(custoConv)} />
+        <Stat rotulo={`Conversões nos últimos ${dias} dias: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} />
+        <Stat rotulo={`Custo médio por conversão (${dias} dias)`} valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"} quente={Number.isFinite(custoConv)} />
         <Stat rotulo="De quem abriu o link, quantos foram ouvir" valor={porcento(taxa)} chip={`${n(r.cliques)} de ${n(r.visitas)}`} />
         <Stat rotulo="Seguidores no Instagram" valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"} chip={ganho != null ? `${ganho >= 0 ? "+" : ""}${n(ganho)} no período` : r.ig.seguidores != null ? "primeira leitura: a variação aparece amanhã" : "Instagram não conectado"} />
       </div>
@@ -174,42 +199,21 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
           <div className="cabeca">
             <h2>
               O que cada anúncio rendeu
-              <small>tudo nesta tabela vem do Meta Ads, como o Meta atribui</small>
+              <small>por campanha, como o Meta atribui. Toque na campanha para abrir os anúncios; a conversão é o evento que ela otimiza</small>
             </h2>
           </div>
           {r.meta.anuncios.length ? (
-            <div className="tabela-rola">
-              <table className="tabela">
-                <thead>
-                  <tr>
-                    <th>Anúncio</th>
-                    <th className="num">Gasto</th>
-                    <th className="num">Impressões</th>
-                    <th className="num">Cliques</th>
-                    <th className="num">Conversões</th>
-                    <th className="num">Custo por conversão</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r.meta.anuncios.map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        {a.nome || a.id}
-                        {a.campanha ? <span className="mudo" style={{ display: "block", fontSize: 12 }}>{a.campanha}</span> : null}
-                      </td>
-                      <td className="num">{brl(a.gasto)}</td>
-                      <td className="num">{n(a.impressoes)}</td>
-                      <td className="num">{n(a.cliques)}</td>
-                      <td className="num">{n(a.conversoes)}</td>
-                      <td className="num">{Number.isFinite(divisao(a.gasto, a.conversoes)) ? brl(divisao(a.gasto, a.conversoes)) : "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <TabelaAnuncios anuncios={r.meta.anuncios} eventos={eventos} />
           ) : (
             <p className="vazio">
-              Sem dados de anúncios. {PODE.operar(s.papel) ? <Link href="/painel/contas">Conectar o Meta Ads</Link> : "A equipe conecta o Meta Ads em Contas."}
+              Sem dados de anúncios.{" "}
+              {PODE.operar(s.papel) ? (
+                <Link className="pilula pilula--cheia" href="/painel/contas" style={{ marginLeft: 8 }}>
+                  conectar o Meta Ads
+                </Link>
+              ) : (
+                "A equipe conecta o Meta Ads em Contas."
+              )}
             </p>
           )}
         </section>
@@ -228,7 +232,7 @@ export function HomeView({ r, checagens, papel, nome: nomeArtista }: { r: Resumo
             ) : null}
           </div>
           <p className="numero">
-            {n(r.barrados)} <small>acessos barrados em 28 dias</small>
+            {n(r.barrados)} <small>acessos barrados em {dias} dias</small>
           </p>
           <div style={{ marginTop: 18 }}>
             <Barras itens={Object.entries(r.motivos).map(([m, q]) => ({ nome: MOTIVO[m] ?? m, n: q }))} />

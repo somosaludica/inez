@@ -109,9 +109,16 @@ export default async function Conteudo() {
               <tbody>
                 {(posts ?? []).map((p) => (
                   <tr key={p.midia_id}>
-                    <td style={{ maxWidth: 280 }}>
-                      <a href={p.link} target="_blank" rel="noopener" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {p.formato} · {p.legenda || "sem legenda"}
+                    <td style={{ maxWidth: 340 }}>
+                      <a href={p.link} target="_blank" rel="noopener" style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none" }}>
+                        {p.miniatura_url ? (
+                          <img src={p.miniatura_url} alt="" width={44} height={44} loading="lazy" style={{ borderRadius: 10, objectFit: "cover", flex: "0 0 44px", background: "var(--soft)" }} />
+                        ) : (
+                          <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 10, background: "var(--soft)", flex: "0 0 44px" }} />
+                        )}
+                        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                          {p.formato} · {p.legenda || "sem legenda"}
+                        </span>
                       </a>
                     </td>
                     <td>{dataCurta(p.publicado_em)}</td>

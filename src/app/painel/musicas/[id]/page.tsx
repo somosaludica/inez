@@ -58,7 +58,7 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
             </Link>
           </div>
         </section>
-        <section className="cartao vidro" style={{ flex: "1 1 220px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
+        <section id="qr" className="cartao vidro" style={{ flex: "1 1 220px", display: "flex", flexDirection: "column", alignItems: "center", gap: 12, scrollMarginTop: 24 }}>
           <div style={{ width: 180, background: "#fff", borderRadius: 16, padding: 10 }} dangerouslySetInnerHTML={{ __html: qr }} role="img" aria-label={`QR code de ${url}`} />
           <a className="pilula" download={`qr-${l.slug}.svg`} href={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qr)}`}>
             baixar QR
