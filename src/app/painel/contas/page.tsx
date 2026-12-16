@@ -126,8 +126,11 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
               <input type="hidden" name="rede" value="meta_ads" />
               <label className="campo">
                 <span>Conta de anúncios</span>
-                <select name="conta" defaultValue={anuncios ? `${anuncios.externo_id}|${anuncios.nome}` : ""}>
+                <select name="conta" defaultValue={anuncios ? (opcoes.anuncios.find((c) => c.id === anuncios.externo_id) ? `${anuncios.externo_id}|${opcoes.anuncios.find((c) => c.id === anuncios.externo_id)!.name}` : `${anuncios.externo_id}|${anuncios.nome}`) : ""}>
                   <option value="">— nenhuma —</option>
+                  {anuncios && !opcoes.anuncios.some((c) => c.id === anuncios.externo_id) ? (
+                    <option value={`${anuncios.externo_id}|${anuncios.nome}`}>{anuncios.nome || anuncios.externo_id} (atual)</option>
+                  ) : null}
                   {opcoes.anuncios.map((c) => (
                     <option key={c.id} value={`${c.id}|${c.name}`}>
                       {c.name} ({c.account_id})
@@ -174,6 +177,9 @@ export default async function Contas({ searchParams }: { searchParams: Promise<{
                 <span>Conta do Instagram</span>
                 <select name="conta" defaultValue={ig ? `${ig.externo_id}|${ig.nome}` : ""}>
                   <option value="">— nenhuma —</option>
+                  {ig && !opcoes.instagram.some((c) => c.id === ig.externo_id) ? (
+                    <option value={`${ig.externo_id}|${ig.nome}`}>{ig.nome || ig.externo_id} (atual)</option>
+                  ) : null}
                   {opcoes.instagram.map((c) => (
                     <option key={c.id} value={`${c.id}|@${c.username ?? c.id}`}>
                       @{c.username ?? c.id}{c.pagina ? ` · página ${c.pagina}` : ""}
