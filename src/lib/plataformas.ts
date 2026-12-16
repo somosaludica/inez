@@ -22,6 +22,8 @@ export type ChavePlataforma = keyof typeof PLATAFORMAS;
 export type Logo = { src: string; altura: number; escuro?: string; mono?: boolean; selo?: boolean };
 export const LOGOS: Partial<Record<ChavePlataforma, Logo>> = {
   spotify: { src: "/plataformas/spotify.svg", altura: 30, mono: true },
+  // Lockup branco pt-BR. A Apple autorizou a Lúdica (16/12) a usar o lockup junto de outros serviços, na ordem da INEZ.
+  "apple-music": { src: "/plataformas/apple-music.svg", altura: 30, mono: true },
   youtube: { src: "/plataformas/youtube.png", altura: 24, escuro: "/plataformas/youtube-escuro.png" },
   "youtube-music": { src: "/plataformas/youtube-music.svg", altura: 36, selo: true },
 };
