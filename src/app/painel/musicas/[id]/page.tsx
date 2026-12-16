@@ -28,6 +28,8 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
   const idPl = playlistDoDestino(spUrl);
   const pl = idPl ? await lerPlaylistSpotify(idPl) : null;
   const faixaAtual = spUrl?.match(/track\/([A-Za-z0-9]{22})/)?.[1];
+  const segueAPrimeira = plataformas.find((p) => p.chave === "spotify")?.auto !== false;
+  const tocando = pl?.faixas.find((f) => f.id === faixaAtual);
 
   return (
     <>
@@ -44,12 +46,10 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
       ) : null}
 
       {idPl ? (
-        <p className={`aviso ${pl?.primeira && pl.primeira.id !== faixaAtual ? "aviso--ruim" : "aviso--ok"}`} style={{ marginTop: 12 }} role="status">
+        <p className={`aviso ${segueAPrimeira && pl?.primeira && pl.primeira.id !== faixaAtual ? "aviso--ruim" : "aviso--ok"}`} style={{ marginTop: 12 }} role="status">
           Link de playlist{pl?.nome ? `: ${pl.nome}` : ""}. No app do Spotify ele abre a playlist já tocando{" "}
-          {pl?.primeira ? `“${pl.primeira.titulo}”${pl.primeira.artista ? ` (${pl.primeira.artista})` : ""}` : "a primeira música"}.
-          {pl?.primeira && pl.primeira.id !== faixaAtual
-            ? " A primeira música da playlist mudou: clique em buscar de novo para atualizar agora (o detector também atualiza sozinho a cada 6 horas)."
-            : " Se a ordem da playlist mudar, o detector atualiza sozinho a cada 6 horas."}
+          {tocando ? `“${tocando.titulo}”${tocando.artista ? ` (${tocando.artista})` : ""}` : "a música escolhida"}. Para trocar, use o seletor “Música que abre tocando”, logo abaixo.
+          {segueAPrimeira && pl?.primeira && pl.primeira.id !== faixaAtual ? " A primeira música da playlist mudou: salve ou clique em buscar agora para atualizar." : ""}
         </p>
       ) : null}
 
@@ -106,6 +106,25 @@ export default async function EditarLink({ params, searchParams }: { params: Pro
                 <span>Mensagem para quem ouve (opcional, até 280 caracteres)</span>
                 <textarea name="mensagem" defaultValue={l.mensagem ?? ""} maxLength={280} rows={3} placeholder="aparece abaixo do título, na página do fã" />
               </label>
+              {idPl ? (
+                <label className="campo">
+                  <span>Música que abre tocando</span>
+                  {pl?.faixas.length ? (
+                    <select name="faixa_playlist" defaultValue={segueAPrimeira ? "" : (faixaAtual ?? "")}>
+                      <option value="">Sempre a primeira da playlist (hoje: {pl.primeira?.titulo ?? "—"}); acompanha se a ordem mudar</option>
+                      {pl.faixas.map((f, i) => (
+                        <option key={f.id} value={f.id}>
+                          {i + 1}. {f.titulo}
+                          {f.artista ? ` · ${f.artista}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="aviso aviso--ruim">Não consegui ler as músicas da playlist agora. Recarregue a página em instantes.</span>
+                  )}
+                  <small>Escolhendo uma música da lista, ela fica fixa mesmo que a ordem da playlist mude. Depois de ouvir, a playlist segue a partir dela.</small>
+                </label>
+              ) : null}
               <CampoCapa valor={l.capa_url ?? ""} titulo={l.titulo} />
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px" }}>
                 <label className="troca">

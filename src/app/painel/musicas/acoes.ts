@@ -103,6 +103,25 @@ export async function salvarLink(_: Retorno | null, form: FormData): Promise<Ret
       spotifyPlaylist = linkQueToca(pl.primeira.id, pl.id);
     }
 
+    // Link de playlist já existente: o seletor diz qual música abre tocando.
+    // "" = sempre a primeira da playlist (o detector acompanha a ordem); um ID = música fixa escolhida.
+    let fixa: boolean | null = null;
+    const idAtual = playlistDoDestino(colado);
+    if (!spotifyPlaylist && idAtual && form.has("faixa_playlist")) {
+      const escolha = String(form.get("faixa_playlist") ?? "");
+      const pl = await lerPlaylistSpotify(idAtual);
+      if (escolha) {
+        if (pl && !pl.faixas.some((f) => f.id === escolha)) return { ok: false, msg: "Essa música não está mais na playlist. Escolha outra." };
+        if (!/^[A-Za-z0-9]{22}$/.test(escolha)) return { ok: false, msg: "Música inválida." };
+        spotifyPlaylist = linkQueToca(escolha, idAtual);
+        fixa = true;
+      } else {
+        if (!pl?.primeira) return { ok: false, msg: "Não consegui ler a primeira música da playlist agora. Tente de novo em instantes." };
+        spotifyPlaylist = linkQueToca(pl.primeira.id, idAtual);
+        fixa = false;
+      }
+    }
+
     const erros: string[] = [];
     const plataformas: PlataformaDoLink[] = Object.keys(PLATAFORMAS).map((chave) => {
       const url = chave === "spotify" && spotifyPlaylist ? spotifyPlaylist : String(form.get(`url_${chave}`) ?? "").trim();
@@ -110,7 +129,7 @@ export async function salvarLink(_: Retorno | null, form: FormData): Promise<Ret
       const velho = antes.find((p) => p.chave === chave);
       if (url && !urlValida(chave, url)) erros.push(PLATAFORMAS[chave as keyof typeof PLATAFORMAS]);
       // Link de playlist fica "automático": o detector atualiza sozinho se a primeira música da playlist mudar.
-      const auto = (chave === "spotify" && Boolean(spotifyPlaylist)) || Boolean(velho?.auto && velho.url === url) || Boolean(playlistDoDestino(url) && playlistDoDestino(velho?.url) === playlistDoDestino(url) && velho?.auto);
+      const auto = chave === "spotify" && fixa !== null ? !fixa : (chave === "spotify" && Boolean(spotifyPlaylist)) || Boolean(velho?.auto && velho.url === url) || Boolean(playlistDoDestino(url) && playlistDoDestino(velho?.url) === playlistDoDestino(url) && velho?.auto);
       return { chave, url: url && urlValida(chave, url) ? url : "", ativo, auto };
     });
     if (erros.length) return { ok: false, msg: `Endereço que não é da plataforma: ${erros.join(", ")}. Use o link https da própria plataforma.` };
@@ -156,6 +175,15 @@ export async function buscarDeNovo(_: Retorno | null, form: FormData): Promise<R
     if (idPl) {
       const pl = await lerPlaylistSpotify(idPl);
       if (!pl?.primeira) return { ok: false, msg: "Não consegui ler a playlist agora. Confira se ela continua pública." };
+      // Música escolhida à mão fica; só o modo "sempre a primeira" acompanha a ordem da playlist.
+      const sp = (l.plataformas as PlataformaDoLink[]).find((p) => p.chave === "spotify");
+      if (sp?.auto === false) {
+        const fixa = sp.url.match(/track\/([A-Za-z0-9]{22})/)?.[1];
+        const f = pl.faixas.find((x) => x.id === fixa);
+        return f
+          ? { ok: true, msg: `A música escolhida, "${f.titulo}", continua na playlist. Nada mudou.` }
+          : { ok: false, msg: "A música escolhida saiu da playlist. Escolha outra no seletor e salve." };
+      }
       const plataformas = (l.plataformas as PlataformaDoLink[]).map((p) => (p.chave === "spotify" ? { ...p, url: linkQueToca(pl.primeira!.id, pl.id), auto: true } : p));
       const { error } = await s.supabase.from("smart_links").update({ plataformas, capa_url: l.capa_url || pl.capa || null }).eq("id", id);
       if (error) return { ok: false, msg: error.message };

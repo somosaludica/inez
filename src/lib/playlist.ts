@@ -23,7 +23,8 @@ export function linkQueToca(faixa: string, playlist: string): string {
   return `https://open.spotify.com/track/${faixa}?context=spotify:playlist:${playlist}`;
 }
 
-export type Playlist = { id: string; nome: string; capa: string; dono: string; primeira: { id: string; titulo: string; artista: string } | null };
+export type Faixa = { id: string; titulo: string; artista: string };
+export type Playlist = { id: string; nome: string; capa: string; dono: string; primeira: Faixa | null; faixas: Faixa[] };
 
 /** Lê nome, capa e primeira faixa de uma playlist pública do Spotify, pela página de incorporação (sem credencial). */
 export async function lerPlaylistSpotify(id: string): Promise<Playlist | null> {
@@ -40,8 +41,10 @@ export async function lerPlaylistSpotify(id: string): Promise<Playlist | null> {
     const e = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity;
     if (!e) return null;
     const faixas = (e.trackList ?? []) as { uri?: string; title?: string; subtitle?: string; isPlayable?: boolean }[];
-    // Primeira faixa que dá para tocar (uma faixa fora do catálogo no topo não deve travar o link).
-    const f = faixas.find((t) => /^spotify:track:[A-Za-z0-9]{22}$/.test(t.uri ?? "") && t.isPlayable !== false);
+    // Só faixas que dá para tocar (uma faixa fora do catálogo no topo não deve travar o link).
+    const tocaveis: Faixa[] = faixas
+      .filter((t) => /^spotify:track:[A-Za-z0-9]{22}$/.test(t.uri ?? "") && t.isPlayable !== false)
+      .map((t) => ({ id: t.uri!.split(":")[2], titulo: String(t.title ?? ""), artista: String(t.subtitle ?? "").split(",")[0].trim() }));
     const capas = (e.coverArt?.sources ?? e.visualIdentity?.image ?? []) as { url?: string; width?: number | null }[];
     const capa = [...capas].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url ?? "";
     return {
@@ -49,7 +52,8 @@ export async function lerPlaylistSpotify(id: string): Promise<Playlist | null> {
       nome: String(e.name ?? e.title ?? "").trim(),
       capa,
       dono: String(e.subtitle ?? e.authors?.[0]?.name ?? "").trim(),
-      primeira: f ? { id: f.uri!.split(":")[2], titulo: String(f.title ?? ""), artista: String(f.subtitle ?? "").split(",")[0].trim() } : null,
+      primeira: tocaveis[0] ?? null,
+      faixas: tocaveis.slice(0, 100),
     };
   } catch {
     return null;
