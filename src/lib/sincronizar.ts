@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { ErroMeta, graph, todas } from "./graph";
-import { somarConversoes } from "./conversoes";
+import { resultadoDoAnuncio, type Conjunto, type ResultadoMeta } from "./conversoes";
 
 /**
  * Leitura dos dados do Meta para o banco (cron a cada 3 horas e botão "ler agora").
@@ -34,26 +34,52 @@ async function marcar(admin: SupabaseClient, c: Conexao, erro: unknown) {
   await admin.from("conexoes").update({ estado: e.expirado ? "expirada" : "erro", erro: e.message.slice(0, 300) }).eq("id", c.id);
 }
 
+/** Resumo da última leitura de anúncios: quais eventos foram contados como conversão. */
+let ultimoResumo = "";
+
 export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30): Promise<number> {
   const token = await tokenDe(admin, c);
   if (!token) throw new ErroMeta("sem acesso guardado", 190, true);
   const { data: art } = await admin.from("artistas").select("pixel_id").eq("id", c.artista_id).single();
   const { count: outros } = await admin.from("conexoes").select("id", { count: "exact", head: true }).eq("rede", "meta_ads").eq("externo_id", c.externo_id).neq("artista_id", c.artista_id);
 
-  const conjuntos = await todas<{ id: string; promoted_object?: { pixel_id?: string } }>(`${c.externo_id}/adsets`, token, { fields: "id,promoted_object", limit: "500" });
+  const conjuntos = await todas<{ id: string } & Conjunto>(`${c.externo_id}/adsets`, token, { fields: "id,promoted_object,optimization_goal", limit: "500" });
+  const conjuntoDe = new Map(conjuntos.map((x) => [x.id, x]));
   const doPixel = new Set(conjuntos.filter((s) => art?.pixel_id && s.promoted_object?.pixel_id === art.pixel_id).map((s) => s.id));
   const pegarTudo = !outros && doPixel.size === 0;
 
-  type Linha = { date_start: string; ad_id: string; ad_name: string; adset_id: string; campaign_id: string; campaign_name: string; spend: string; impressions: string; reach: string; clicks: string; actions?: { action_type: string; value: string }[] };
-  const linhas = await todas<Linha>(`${c.externo_id}/insights`, token, {
-    level: "ad",
-    time_increment: "1",
-    time_range: JSON.stringify({ since: diasAtras(dias - 1), until: hojeSP() }),
-    fields: "ad_id,ad_name,adset_id,campaign_id,campaign_name,spend,impressions,reach,clicks,actions",
-    limit: "500",
-  });
+  type Acao = { action_type: string; value: string };
+  type Linha = { date_start: string; ad_id: string; ad_name: string; adset_id: string; campaign_id: string; campaign_name: string; spend: string; impressions: string; reach: string; clicks: string; actions?: Acao[]; conversions?: Acao[]; results?: ResultadoMeta[] };
+  const base = "ad_id,ad_name,adset_id,campaign_id,campaign_name,spend,impressions,reach,clicks,actions";
+  const ler = (extras: string) =>
+    todas<Linha>(`${c.externo_id}/insights`, token, {
+      level: "ad",
+      time_increment: "1",
+      time_range: JSON.stringify({ since: diasAtras(dias - 1), until: hojeSP() }),
+      // Mesma janela de atribuição que o Gerenciador de Anúncios usa em cada conjunto.
+      use_unified_attribution_setting: "true",
+      fields: base + extras,
+      limit: "500",
+    });
+  // "results" é a coluna Resultados do Gerenciador. Se a versão da API recusar o campo, lê sem ele e acha o evento pelo conjunto.
+  let linhas: Linha[];
+  try {
+    linhas = await ler(",conversions,results");
+  } catch (e) {
+    if (e instanceof ErroMeta && e.expirado) throw e;
+    try {
+      linhas = await ler(",conversions");
+    } catch (e2) {
+      if (e2 instanceof ErroMeta && e2.expirado) throw e2;
+      linhas = await ler("");
+    }
+  }
   const doArtista = linhas.filter((l) => pegarTudo || doPixel.has(l.adset_id));
-  const registros = doArtista.map((l) => ({
+  const eventos = new Map<string, number>();
+  const registros = doArtista.map((l) => {
+    const res = resultadoDoAnuncio(l, conjuntoDe.get(l.adset_id));
+    if (res.valor) eventos.set(res.evento, (eventos.get(res.evento) ?? 0) + res.valor);
+    return {
     artista_id: c.artista_id,
     data: l.date_start,
     conta_anuncios: c.externo_id,
@@ -66,10 +92,13 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
     impressoes: Number(l.impressions) || 0,
     alcance: Number(l.reach) || 0,
     cliques: Number(l.clicks) || 0,
-    conversoes: somarConversoes(l.actions),
-    acoes: l.actions ?? [],
+    conversoes: res.valor,
+    // Guarda também o que foi contado como resultado e de qual evento, para conferência.
+    acoes: [...(l.actions ?? []), { action_type: "inez.resultado", value: String(res.valor), evento: res.evento }],
     lido_em: new Date().toISOString(),
-  }));
+    };
+  });
+  ultimoResumo = [...eventos.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([e, v]) => `${e.split(".").pop()}: ${Math.round(v)}`).join(", ");
   // Reescreve a janela lida: o Meta corrige números dos últimos dias.
   await admin.from("meta_anuncios_dia").delete().eq("artista_id", c.artista_id).eq("conta_anuncios", c.externo_id).gte("data", diasAtras(dias - 1));
   for (let i = 0; i < registros.length; i += 500) {
@@ -148,7 +177,7 @@ export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: st
     try {
       const qtd = c.rede === "meta_ads" ? await lerAnuncios(admin, c) : await lerInstagram(admin, c);
       await marcar(admin, c, null);
-      resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: `${qtd} registros` });
+      resultado.push({ rede: c.rede, artista: c.artista_id, ok: true, msg: c.rede === "meta_ads" && ultimoResumo ? `${qtd} registros; conversões por evento em 30 dias: ${ultimoResumo}` : `${qtd} registros` });
     } catch (e) {
       await marcar(admin, c, e);
       resultado.push({ rede: c.rede, artista: c.artista_id, ok: false, msg: e instanceof Error ? e.message : "erro" });

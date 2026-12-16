@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { urlValida, plataformasVisiveis, playlistValida } from "../src/lib/plataformas.ts";
 import { slugDe } from "../src/lib/slug.ts";
-import { somarConversoes } from "../src/lib/conversoes.ts";
+import { resultadoDoAnuncio, somarConversoes } from "../src/lib/conversoes.ts";
 
 test("só aceita endereço https da própria plataforma", () => {
   assert.equal(urlValida("spotify", "https://open.spotify.com/track/123"), true);
@@ -40,4 +40,22 @@ test("conversões: eventos do pixel, como o Meta atribui", () => {
     12,
   );
   assert.equal(somarConversoes(undefined), 0);
+});
+
+test("conversão = resultado do Meta (evento que o conjunto otimiza)", () => {
+  const actions = [
+    { action_type: "offsite_conversion.fb_pixel_custom", value: "4544" },
+    { action_type: "offsite_conversion.custom.998877", value: "18" },
+    { action_type: "link_click", value: "2660" },
+  ];
+  // campo results do Meta manda
+  assert.deepEqual(resultadoDoAnuncio({ actions, results: [{ indicator: "conversions:offsite_conversion.fb_pixel_custom.Ouvir", values: [{ value: "14" }] }] }), { valor: 14, evento: "offsite_conversion.fb_pixel_custom.Ouvir" });
+  // campanha de alcance: não é conversão
+  assert.equal(resultadoDoAnuncio({ actions, results: [{ indicator: "reach", values: [{ value: "9327" }] }] }).valor, 0);
+  // sem results: conversão personalizada do conjunto
+  assert.equal(resultadoDoAnuncio({ actions }, { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { custom_conversion_id: "998877" } }).valor, 18);
+  // sem results: evento personalizado pelo nome
+  assert.equal(resultadoDoAnuncio({ actions, conversions: [{ action_type: "offsite_conversion.fb_pixel_custom.Ouvir", value: "14" }] }, { optimization_goal: "OFFSITE_CONVERSIONS", promoted_object: { custom_event_type: "OTHER", custom_event_str: "Ouvir" } }).valor, 14);
+  // sem results: conjunto de alcance
+  assert.equal(resultadoDoAnuncio({ actions }, { optimization_goal: "REACH" }).valor, 0);
 });
