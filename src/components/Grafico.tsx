@@ -18,7 +18,7 @@ export function Grafico({ rotulos, series, altura = 240 }: { rotulos: string[]; 
   const H = 300;
   const n = rotulos.length;
   const x = (k: number) => (n <= 1 ? W / 2 : (k / (n - 1)) * W);
-  const maxEixo = (e: "a" | "b" | "c") => Math.max(1, ...series.filter((x) => (x.eixo ?? "a") === e).flatMap((x) => x.valores));
+  const maxEixo = (e: "a" | "b" | "c") => series.filter((x) => (x.eixo ?? "a") === e).flatMap((x) => x.valores).reduce((m, v) => (v > m ? v : m), 1);
   const caminhos = series.map((s) => {
     const max = maxEixo(s.eixo ?? "a");
     const y = (v: number) => H - 12 - (v / max) * (H - 36);

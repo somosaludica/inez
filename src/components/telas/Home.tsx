@@ -5,7 +5,7 @@ import { nomePlataforma } from "@/lib/plataformas";
 import { Barras, Grafico } from "@/components/Grafico";
 import type { Resumo } from "@/lib/resumo";
 import { TabelaAnuncios, type ExtraAnuncio } from "@/components/TabelaAnuncios";
-import { GraficoHome, type SerieLink } from "@/components/GraficoHome";
+import { GraficoHome, type SerieEventos, type SerieLink } from "@/components/GraficoHome";
 
 export function HomeView({
   r,
@@ -18,6 +18,10 @@ export function HomeView({
   extras = {},
   campanhas = {},
   seriesLinks = [],
+  eventos = null,
+  personalizado = null,
+  limite = "",
+  hoje = "",
   caidas = [],
 }: {
   r: Resumo;
@@ -30,6 +34,10 @@ export function HomeView({
   extras?: Record<string, ExtraAnuncio>;
   campanhas?: Record<string, { estado: string }>;
   seriesLinks?: SerieLink[];
+  eventos?: SerieEventos | null;
+  personalizado?: { de: string; ate: string } | null;
+  limite?: string;
+  hoje?: string;
   caidas?: string[];
 }) {
   const s = { papel };
@@ -43,13 +51,31 @@ export function HomeView({
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <nav className="periodo" aria-label="Período">
-          {[7, 28, 90].map((d) => (
-            <Link key={d} href={d === 28 ? "/painel" : `/painel?dias=${d}`} aria-current={d === dias ? "true" : undefined}>
-              {d} dias
-            </Link>
-          ))}
-        </nav>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <nav className="periodo" aria-label="Período">
+            {[7, 28, 90].map((d) => (
+              <Link key={d} href={d === 28 ? "/painel" : `/painel?dias=${d}`} aria-current={!personalizado && d === dias ? "true" : undefined}>
+                {d} dias
+              </Link>
+            ))}
+          </nav>
+          <details className="periodo-livre" open={Boolean(personalizado)}>
+            <summary aria-current={personalizado ? "true" : undefined}>{personalizado ? `${dataCurta(personalizado.de)} a ${dataCurta(personalizado.ate)}` : "escolher datas"}</summary>
+            <form action="/painel" method="get">
+              <label>
+                <span>de</span>
+                <input type="date" name="de" required min={limite} max={hoje} defaultValue={personalizado?.de ?? ""} />
+              </label>
+              <label>
+                <span>até</span>
+                <input type="date" name="ate" required min={limite} max={hoje} defaultValue={personalizado?.ate ?? hoje} />
+              </label>
+              <button type="submit" className="pilula pilula--cheia">
+                ver
+              </button>
+            </form>
+          </details>
+        </div>
         {caidas.length ? (
           <p className="aviso aviso--ruim" role="alert" style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center" }}>
             <span>
@@ -66,7 +92,7 @@ export function HomeView({
         <section className="heroi">
           <div>
             <p style={{ margin: "0 0 18px" }}>
-              <span className="chip">últimos {dias} dias · {dataCurta(r.de)} a {dataCurta(r.ate)}</span>
+              <span className="chip">{personalizado ? `${dias} dias` : `últimos ${dias} dias`} · {dataCurta(r.de)} a {dataCurta(r.ate)}</span>
             </p>
             <h1>
               {r.visitas > 0
@@ -118,10 +144,10 @@ export function HomeView({
       </div>
 
       <div className="linha">
-        <Stat rotulo={`Investido em anúncios nos últimos ${dias} dias`} valor={brl(r.meta.gasto)} chip={r.meta.lido_em ? undefined : "Meta não conectado"} delta={variacao(r.meta.gasto, antes?.meta.gasto, "neutro")} />
-        <Stat rotulo={`Conversões nos últimos ${dias} dias: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} delta={variacao(r.meta.conversoes, antes?.meta.conversoes)} />
+        <Stat rotulo={personalizado ? "Investido em anúncios no período" : `Investido em anúncios nos últimos ${dias} dias`} valor={brl(r.meta.gasto)} chip={r.meta.lido_em ? undefined : "Meta não conectado"} delta={variacao(r.meta.gasto, antes?.meta.gasto, "neutro")} />
+        <Stat rotulo={`Conversões ${personalizado ? "no período" : `nos últimos ${dias} dias`}: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} delta={variacao(r.meta.conversoes, antes?.meta.conversoes)} />
         <Stat
-          rotulo={`Custo médio por conversão (${dias} dias)`}
+          rotulo={`Custo médio por conversão (${personalizado ? "período" : `${dias} dias`})`}
           valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"}
           quente={Number.isFinite(custoConv)}
           delta={variacao(custoConv, antes ? divisao(antes.meta.gasto, antes.meta.conversoes) : undefined, "menor-melhor")}
@@ -153,7 +179,7 @@ export function HomeView({
               <small>visitas e plays dos links, conversões que o Meta atribui aos anúncios e investimento, cada grupo na sua escala. Passe o mouse ou toque para ver os números do dia</small>
             </h2>
           </div>
-          <GraficoHome rotulos={r.serie.map((d) => dataCurta(d.d))} serie={r.serie} links={seriesLinks} />
+          <GraficoHome rotulos={r.serie.map((d) => dataCurta(d.d))} dias={r.serie.map((d) => d.d)} serie={r.serie} links={seriesLinks} eventos={eventos} />
         </section>
       </div>
       <div className="linha">

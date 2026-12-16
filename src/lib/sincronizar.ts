@@ -37,7 +37,9 @@ async function marcar(admin: SupabaseClient, c: Conexao, erro: unknown) {
 /** Resumo da última leitura de anúncios: quais eventos foram contados como conversão. */
 let ultimoResumo = "";
 
-export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30): Promise<number> {
+export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30, janela?: { desde: string; ate: string }): Promise<number> {
+  const desde = janela?.desde ?? diasAtras(dias - 1);
+  const ate = janela?.ate ?? hojeSP();
   const token = await tokenDe(admin, c);
   if (!token) throw new ErroMeta("sem acesso guardado", 190, true);
   const { data: art } = await admin.from("artistas").select("pixel_id").eq("id", c.artista_id).single();
@@ -57,7 +59,7 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
     todas<Linha>(`${c.externo_id}/insights`, token, {
       level: "ad",
       time_increment: "1",
-      time_range: JSON.stringify({ since: diasAtras(dias - 1), until: hojeSP() }),
+      time_range: JSON.stringify({ since: desde, until: ate }),
       // Mesma janela de atribuição que o Gerenciador de Anúncios usa em cada conjunto.
       use_unified_attribution_setting: "true",
       fields: base + extras,
@@ -104,7 +106,7 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30):
   });
   ultimoResumo = [...eventos.entries()].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([e, v]) => `${e.split(".").pop()}: ${Math.round(v)}`).join(", ");
   // Reescreve a janela lida: o Meta corrige números dos últimos dias.
-  await admin.from("meta_anuncios_dia").delete().eq("artista_id", c.artista_id).eq("conta_anuncios", c.externo_id).gte("data", diasAtras(dias - 1));
+  await admin.from("meta_anuncios_dia").delete().eq("artista_id", c.artista_id).eq("conta_anuncios", c.externo_id).gte("data", desde).lte("data", ate);
   for (let i = 0; i < registros.length; i += 500) {
     const lote = registros.slice(i, i + 500);
     let { error } = await admin.from("meta_anuncios_dia").upsert(lote);
@@ -184,6 +186,48 @@ export async function lerInstagram(admin: SupabaseClient, c: Conexao): Promise<n
   return midias.length;
 }
 
+/** O Meta guarda os números de anúncios por 37 meses; a INEZ lê até 36 para não esbarrar no limite. */
+export const HISTORICO_MESES = 36;
+const JANELA_DIAS = 60;
+
+function somarDias(d: string, n: number): string {
+  const x = new Date(d + "T12:00:00Z");
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+}
+
+/**
+ * Volta no tempo lendo anúncios em janelas de 60 dias, até o limite do Meta ou até acabar o tempo.
+ * Guarda em conexoes.historico_desde até onde já leu (coluna da migração 0006), para continuar depois.
+ * Para quando uma janela vem vazia depois de já ter achado anúncios antes (a conta não existia ainda).
+ */
+export async function carregarHistorico(admin: SupabaseClient, c: Conexao & { historico_desde?: string | null }, ateMs: number): Promise<{ desde: string; janelas: number; fim: boolean }> {
+  const limite = (() => {
+    const x = new Date(hojeSP() + "T12:00:00Z");
+    x.setUTCMonth(x.getUTCMonth() - HISTORICO_MESES);
+    return x.toISOString().slice(0, 10);
+  })();
+  let desde = c.historico_desde ?? diasAtras(91);
+  let janelas = 0;
+  let vazias = 0;
+  while (desde > limite && Date.now() < ateMs) {
+    const ate = somarDias(desde, -1);
+    const ini = [somarDias(ate, -(JANELA_DIAS - 1)), limite].sort().reverse()[0];
+    const n = await lerAnuncios(admin, c, 0, { desde: ini, ate });
+    janelas++;
+    desde = ini;
+    await admin.from("conexoes").update({ historico_desde: desde }).eq("id", c.id);
+    vazias = n ? 0 : vazias + 1;
+    // Seis janelas seguidas sem nada (~1 ano): a conta não tinha anúncios antes disso.
+    if (vazias >= 6) {
+      desde = limite;
+      await admin.from("conexoes").update({ historico_desde: limite }).eq("id", c.id);
+      break;
+    }
+  }
+  return { desde, janelas, fim: desde <= limite };
+}
+
 /** Procura, na conta do artista, outro acesso guardado que consiga ler este ativo. Instagram só usa acessos de login; anúncios preferem o colado à mão. */
 async function outroAcesso(admin: SupabaseClient, c: Conexao): Promise<string | null> {
   const { data: art } = await admin.from("artistas").select("conta_id").eq("id", c.artista_id).single();
@@ -200,7 +244,7 @@ async function outroAcesso(admin: SupabaseClient, c: Conexao): Promise<string | 
 }
 
 /** Lê uma conexão (ou todas, no cron) e grava o estado. */
-export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string; dias?: number }) {
+export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string; dias?: number; historico?: boolean; historicoMs?: number }) {
   let q = admin.from("conexoes").select("id, artista_id, rede, externo_id, token_id").in("rede", ["meta_ads", "instagram"]).neq("externo_id", "").in("estado", ["conectada", "erro"]);
   if (filtro?.artista) q = q.eq("artista_id", filtro.artista);
   const { data } = await q;
@@ -227,6 +271,19 @@ export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: st
       }
       await marcar(admin, c, e);
       resultado.push({ rede: c.rede, artista: c.artista_id, ok: false, msg: e instanceof Error ? e.message : "erro" });
+    }
+  }
+  // Histórico: cada rodada avança um pouco em cada conta de anúncios (sem a coluna da 0006, nada acontece).
+  if (filtro?.historico !== false) {
+    const fim = Date.now() + (filtro?.historicoMs ?? 60_000);
+    for (const c of ((data ?? []) as Conexao[]).filter((x) => x.rede === "meta_ads")) {
+      const { data: h, error } = await admin.from("conexoes").select("historico_desde").eq("id", c.id).maybeSingle();
+      if (error || Date.now() > fim) break;
+      try {
+        await carregarHistorico(admin, { ...c, historico_desde: (h as { historico_desde?: string | null } | null)?.historico_desde ?? null }, fim);
+      } catch {
+        /* histórico é complemento: erro aqui não marca a conexão */
+      }
     }
   }
   return resultado;

@@ -5,6 +5,8 @@ import { dataHora } from "@/lib/formato";
 import { Formulario } from "@/components/Formulario";
 import { escolherConta, lerAgora, salvarTokenAnuncios } from "./acoes";
 
+export const maxDuration = 300;
+
 export const metadata = { title: "Contas" };
 
 const ERROS: Record<string, string> = {
