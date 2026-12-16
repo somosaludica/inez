@@ -95,6 +95,8 @@ export async function trocarCodigo(code: string): Promise<{ token: string; expir
   const r1 = await fetch(`https://graph.facebook.com/${GRAPH}/oauth/access_token?${q1}`, { signal: AbortSignal.timeout(15_000) });
   const j1 = (await r1.json()) as { access_token?: string; error?: { message?: string } };
   if (!j1.access_token) throw new ErroMeta(j1.error?.message ?? "o Meta não devolveu o acesso");
+  // Unified login (META_CONFIG_ID): o acesso já é de sistema e não expira. Trocar de novo pode devolver um acesso sem as permissões de anúncios.
+  if (process.env.META_CONFIG_ID) return { token: j1.access_token, expira: null };
   const q2 = new URLSearchParams({ ...base, grant_type: "fb_exchange_token", fb_exchange_token: j1.access_token });
   const r2 = await fetch(`https://graph.facebook.com/${GRAPH}/oauth/access_token?${q2}`, { signal: AbortSignal.timeout(15_000) });
   const j2 = (await r2.json()) as { access_token?: string; expires_in?: number };
