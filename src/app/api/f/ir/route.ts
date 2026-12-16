@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { avisarMeta, classificar, contextoDoAviso, gravarAcesso, linkPorId } from "@/lib/registro";
 import { plataformasVisiveis, playlistValida } from "@/lib/plataformas";
+import { aparelho } from "@/lib/acesso";
+import { playlistDoDestino } from "@/lib/playlist";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +51,11 @@ export async function GET(req: NextRequest) {
       content_ids: [link.id],
     });
   }
+
+  // Link de playlist no computador: o Spotify de desktop e o web não abrem "música dentro da playlist"
+  // (mostram só a música). Lá o melhor é abrir a própria playlist; no celular segue abrindo a música tocando.
+  const idPl = playlistDoDestino(destino);
+  if (idPl && aparelho(req.headers.get("user-agent") ?? "") === "desktop") destino = `https://open.spotify.com/playlist/${idPl}`;
 
   const res = NextResponse.redirect(destino, { status: 302 });
   res.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
