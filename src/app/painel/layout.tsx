@@ -48,8 +48,9 @@ export default async function LayoutPainel({ children }: { children: React.React
             </Link>
           ) : null}
           {s.atual ? (
-            <Link href="/painel/ajustes" className="pilula vidro redondo" aria-label="Ajustes do artista">
-              <Icone nome="ajustes" tamanho={18} />
+            <Link href="/painel/ajustes" className="pilula vidro" title="Página do fã, pixel do Meta e filtro de robôs">
+              <Icone nome="ajustes" tamanho={16} />
+              Ajustes
             </Link>
           ) : null}
           <Link href="/painel/conta" className="pilula vidro redondo" aria-label="Sua conta">
