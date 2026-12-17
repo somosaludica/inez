@@ -17,6 +17,7 @@ export function HomeView({
   dias = 28,
   extras = {},
   campanhas = {},
+  nomesCampanhas = {},
   seriesLinks = [],
   eventos = null,
   personalizado = null,
@@ -33,6 +34,7 @@ export function HomeView({
   dias?: number;
   extras?: Record<string, ExtraAnuncio>;
   campanhas?: Record<string, { estado: string }>;
+  nomesCampanhas?: Record<string, string>;
   seriesLinks?: SerieLink[];
   eventos?: SerieEventos | null;
   personalizado?: { de: string; ate: string } | null;
@@ -101,7 +103,7 @@ export function HomeView({
             </h1>
             <p>
               {origemTop && r.visitas > 0
-                ? `Taxa de conversão: ${porcento(taxa)} de quem abriu foi ouvir (${n(r.cliques)} de ${n(r.visitas)}). Quem mais trouxe gente foi ${nomeOrigem(origemTop.origem)}.`
+                ? `Taxa de conversão: ${porcento(taxa)} de quem abriu foi ouvir (${n(r.cliques)} de ${n(r.visitas)}). Quem mais trouxe gente foi ${nomeOrigem(origemTop.origem, nomesCampanhas)}.`
                 : "Crie um link em Músicas e coloque na bio, nos stories ou nos anúncios: a INEZ descobre sozinha de onde cada pessoa veio."}
             </p>
           </div>
@@ -190,7 +192,7 @@ export function HomeView({
               <small>lido do próprio link: anúncio, bio, stories ou link copiado</small>
             </h2>
           </div>
-          <Barras itens={r.origens.map((o) => ({ nome: nomeOrigem(o.origem), n: o.visitas, extra: `${n(o.cliques)} plays` }))} />
+          <Barras itens={r.origens.map((o) => ({ nome: nomeOrigem(o.origem, nomesCampanhas), n: o.visitas, extra: `${n(o.cliques)} plays` }))} />
         </section>
         <section className="cartao vidro">
           <div className="cabeca">

@@ -52,7 +52,21 @@ export const ORIGEM: Record<string, string> = {
   direto: "link direto",
   "sem-origem": "sem origem (WhatsApp, link copiado)",
 };
-export const nomeOrigem = (o: string) => ORIGEM[o] ?? o;
+const REDE_META: Record<string, string> = { ig: "Instagram", instagram: "Instagram", fb: "Facebook", facebook: "Facebook", an: "Audience Network", msg: "Messenger", th: "Threads" };
+
+/**
+ * Nome legível da origem. O Meta acrescenta sozinho utm_source (ig, fb…) e utm_campaign (ID da campanha) ao link do anúncio,
+ * e a origem chega como "ig-120239543758570365". Vira "anúncio no Instagram · nome da campanha" quando o nome é conhecido.
+ */
+export function nomeOrigem(o: string, campanhas?: Record<string, string>): string {
+  if (ORIGEM[o]) return ORIGEM[o];
+  const m = o.match(/^([a-z]+)-(\d{10,})$/);
+  if (m && REDE_META[m[1]]) {
+    const nome = campanhas?.[m[2]];
+    return `anúncio no ${REDE_META[m[1]]} · ${nome || `campanha ${m[2].slice(-6)}`}`;
+  }
+  return o;
+}
 
 export const MOTIVO: Record<string, string> = {
   previa: "pré-visualização de app (WhatsApp, Instagram…)",

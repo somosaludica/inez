@@ -68,7 +68,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
   const anuncios = completos ?? resumo.meta.anuncios;
   const extras: Record<string, ExtraAnuncio> = {};
   const campanhas: Record<string, { estado: string }> = {};
+  // Nome de cada campanha pelo ID, para a origem "ig-<ID>" que o Meta põe no link virar o nome da campanha.
+  const nomesCampanhas: Record<string, string> = {};
+  const { data: todasCampanhas } = await s.supabase.from("meta_campanhas").select("campanha_id, nome").eq("artista_id", s.atual.id);
+  for (const c of (todasCampanhas ?? []) as { campanha_id: string; nome: string }[]) if (c.nome) nomesCampanhas[c.campanha_id] = c.nome;
   for (const x of completos ?? []) {
+    if ((x as { campanha?: string }).campanha) nomesCampanhas[x.campanha_id] ??= (x as { campanha?: string }).campanha!;
     extras[x.id] = { evento: x.evento, resultado: Number(x.resultado) || 0, campanhaId: x.campanha_id };
     if (x.estado) campanhas[x.campanha_id] = { estado: x.estado };
   }
@@ -85,6 +90,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
       dias={dias}
       extras={extras}
       campanhas={campanhas}
+      nomesCampanhas={nomesCampanhas}
       seriesLinks={(seriesLidas.data as SerieLink[] | null) ?? []}
       eventos={(eventosLidos.data as SerieEventos | null) ?? null}
       personalizado={personalizado}

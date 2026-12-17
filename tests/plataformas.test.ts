@@ -75,3 +75,12 @@ test("playlist: lê o ID e monta o link que toca a primeira música", () => {
   assert.equal(playlistDoDestino("https://open.spotify.com/track/x?context=spotify%3Aplaylist%3A3mXSBAhlRHkkQwgtsjTSiy"), "3mXSBAhlRHkkQwgtsjTSiy");
   assert.equal(playlistDoDestino("https://open.spotify.com/track/5X9TSPDCNRuw4eITmgw0bY"), null);
 });
+
+import { nomeOrigem } from "../src/lib/formato.ts";
+
+test("origem: ID de campanha que o Meta põe no link vira nome legível", () => {
+  assert.equal(nomeOrigem("ig-120239543758570365", { "120239543758570365": "CNV {Fixo} [Playlist]" }), "anúncio no Instagram · CNV {Fixo} [Playlist]");
+  assert.equal(nomeOrigem("fb-120239543758570365"), "anúncio no Facebook · campanha 570365");
+  assert.equal(nomeOrigem("sem-origem"), "sem origem (WhatsApp, link copiado)");
+  assert.equal(nomeOrigem("vercel"), "vercel");
+});
