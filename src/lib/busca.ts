@@ -300,6 +300,28 @@ async function isrcPorTitulo(titulo: string, artista: string): Promise<string> {
       return normalizarIsrc(t?.isrc ?? "");
     }
   }
+  // A busca do Deezer demora a indexar lançamentos (no dia, a faixa já está no catálogo do artista, mas não aparece na busca).
+  // Então procura o artista pelo nome e olha os lançamentos dele.
+  return isrcPeloCatalogo(titulo, artista);
+}
+
+async function isrcPeloCatalogo(titulo: string, artista: string): Promise<string> {
+  if (!artista) return "";
+  const r = await json<{ data?: { id: number; name: string }[] }>(`https://api.deezer.com/search/artist?limit=5&q=${encodeURIComponent(artista)}`);
+  const art = (r?.data ?? []).find((a) => normalizarTitulo(a.name) === normalizarTitulo(artista));
+  if (!art) return "";
+  // O Deezer lista do mais novo para o mais antigo: os 10 primeiros cobrem os lançamentos recentes.
+  // Álbum com o mesmo nome da música (single) vem primeiro.
+  const albuns = await json<{ data?: { id: number; title: string }[] }>(`https://api.deezer.com/artist/${art.id}/albums?limit=10`);
+  const lista = [...(albuns?.data ?? [])].sort((a, b) => Number(normalizarTitulo(b.title) === normalizarTitulo(titulo)) - Number(normalizarTitulo(a.title) === normalizarTitulo(titulo)));
+  for (const al of lista) {
+    const faixas = await json<{ data?: { id: number; title: string }[] }>(`https://api.deezer.com/album/${al.id}/tracks?limit=100`);
+    const f = (faixas?.data ?? []).find((x) => normalizarTitulo(x.title) === normalizarTitulo(titulo));
+    if (f) {
+      const t = await json<DeezerTrack>(`https://api.deezer.com/track/${f.id}`);
+      return normalizarIsrc(t?.isrc ?? "");
+    }
+  }
   return "";
 }
 
