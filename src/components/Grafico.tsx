@@ -32,6 +32,26 @@ export function Grafico({ rotulos, series, altura = 240 }: { rotulos: string[]; 
   const fmt = (s: Serie, v: number) => (s.formato === "brl" ? fBrl.format(v) : fInt.format(v));
   const esquerda = i === null ? 0 : Math.min(88, Math.max(12, (x(i) / W) * 100));
 
+  // Um dia só (período "hoje"): não há linha para traçar; os números do dia aparecem direto, sem precisar do mouse.
+  if (n === 1) {
+    return (
+      <div>
+        <p className="mudo" style={{ margin: "0 0 12px", fontSize: 12 }}>{rotulos[0]}</p>
+        <ul className="grafico-dia">
+          {series.map((s) => (
+            <li key={s.nome}>
+              <b>{fmt(s, s.valores[0])}</b>
+              <span>
+                <i style={{ background: s.cor }} />
+                {s.nome}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
   return (
     <div>
       <ul className="legenda">

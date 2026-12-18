@@ -5,6 +5,9 @@ import { nomePlataforma } from "@/lib/plataformas";
 import { Barras, Grafico } from "@/components/Grafico";
 import type { Resumo } from "@/lib/resumo";
 import { TabelaAnuncios, type ExtraAnuncio } from "@/components/TabelaAnuncios";
+import { nomeEvento } from "@/lib/eventos";
+import { GaleriaCriativos, GaleriaPosts, type PostTop } from "@/components/Galerias";
+import { melhoresCriativos, type VariacaoSeguidores } from "@/lib/home";
 import { GraficoHome, type SerieEventos, type SerieLink } from "@/components/GraficoHome";
 
 export function HomeView({
@@ -24,6 +27,11 @@ export function HomeView({
   limite = "",
   hoje = "",
   caidas = [],
+  anunciosTabela = null,
+  anuncioPeriodo = null,
+  consulta = {},
+  seguidores = null,
+  posts = [],
 }: {
   r: Resumo;
   anuncios?: Resumo["meta"]["anuncios"];
@@ -41,13 +49,44 @@ export function HomeView({
   limite?: string;
   hoje?: string;
   caidas?: string[];
+  /** Anúncios do período próprio da tabela, quando escolhido; senão a tabela usa os da página. */
+  anunciosTabela?: (Resumo["meta"]["anuncios"][number] & { resultado: number; evento: string })[] | null;
+  anuncioPeriodo?: { dias: number | null; de: string; ate: string } | null;
+  /** Período da página, para os links da tabela não mudarem o resto. */
+  consulta?: Record<string, string>;
+  seguidores?: VariacaoSeguidores;
+  posts?: PostTop[];
 }) {
   const s = { papel };
   const taxa = divisao(r.cliques, r.visitas);
   const custoConv = divisao(r.meta.gasto, r.meta.conversoes);
   const origemTop = r.origens.find((o) => o.cliques > 0) ?? r.origens[0];
   const nome = nomeArtista;
-  const ganho = r.ig.seguidores != null && r.ig.seguidores_antes != null ? r.ig.seguidores - r.ig.seguidores_antes : null;
+  const sinal = (g: number) => `${g >= 0 ? "+" : ""}${n(g)}`;
+  const tomGanho = (g: number) => (g > 0 ? "bom" : g < 0 ? "ruim" : "neutro") as "bom" | "ruim" | "neutro";
+  // "hoje" é o período de 1 dia: os textos falam "hoje", não "últimos 1 dias".
+  const quando = personalizado ? "no período" : dias === 1 ? "hoje" : `nos últimos ${dias} dias`;
+  const curto = personalizado ? "período" : dias === 1 ? "hoje" : `${dias} dias`;
+  const todos = anuncios ?? r.meta.anuncios;
+  const criativos = melhoresCriativos(todos.map((a) => ({ ...a, resultado: a.conversoes > 0 ? a.conversoes : (extras[a.id]?.resultado ?? 0) }))).map((a) => ({
+    id: a.id,
+    nome: a.nome,
+    campanha: a.campanha,
+    estado: extras[a.id]?.estado ?? "",
+    miniatura: extras[a.id]?.miniatura ?? null,
+    link: extras[a.id]?.link ?? "",
+    gasto: a.gasto,
+    impressoes: a.impressoes,
+    cliques: a.cliques,
+    resultado: a.resultado,
+    evento: nomeEvento(extras[a.id]?.evento),
+  }));
+  const daTabela = anunciosTabela ?? todos;
+  /** Link que muda só o período da tabela de anúncios e volta para ela. */
+  const naTabela = (extra: Record<string, string>) => {
+    const p = new URLSearchParams({ ...consulta, ...extra }).toString();
+    return `/painel${p ? `?${p}` : ""}#anuncios`;
+  };
   const fora = (checagens ?? []).filter((c: { ok: boolean }) => !c.ok);
 
   return (
@@ -55,9 +94,9 @@ export function HomeView({
       <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
           <nav className="periodo" aria-label="Período">
-            {[7, 28, 90].map((d) => (
+            {[1, 7, 28, 90].map((d) => (
               <Link key={d} href={d === 28 ? "/painel" : `/painel?dias=${d}`} aria-current={!personalizado && d === dias ? "true" : undefined}>
-                {d} dias
+                {d === 1 ? "hoje" : `${d} dias`}
               </Link>
             ))}
           </nav>
@@ -94,7 +133,7 @@ export function HomeView({
         <section className="heroi">
           <div>
             <p style={{ margin: "0 0 18px" }}>
-              <span className="chip">{personalizado ? `${dias} dias` : `últimos ${dias} dias`} · {dataCurta(r.de)} a {dataCurta(r.ate)}</span>
+              <span className="chip">{dias === 1 ? `${personalizado ? "1 dia" : "hoje"} · ${dataCurta(r.ate)}` : `${personalizado ? `${dias} dias` : `últimos ${dias} dias`} · ${dataCurta(r.de)} a ${dataCurta(r.ate)}`}</span>
             </p>
             <h1>
               {r.visitas > 0
@@ -146,10 +185,10 @@ export function HomeView({
       </div>
 
       <div className="linha">
-        <Stat rotulo={personalizado ? "Investido em anúncios no período" : `Investido em anúncios nos últimos ${dias} dias`} valor={brl(r.meta.gasto)} chip={r.meta.lido_em ? undefined : "Meta não conectado"} delta={variacao(r.meta.gasto, antes?.meta.gasto, "neutro")} />
-        <Stat rotulo={`Conversões ${personalizado ? "no período" : `nos últimos ${dias} dias`}: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} delta={variacao(r.meta.conversoes, antes?.meta.conversoes)} />
+        <Stat rotulo={`Investido em anúncios ${quando}`} valor={brl(r.meta.gasto)} chip={r.meta.lido_em ? undefined : "Meta não conectado"} delta={variacao(r.meta.gasto, antes?.meta.gasto, "neutro")} />
+        <Stat rotulo={`Conversões ${quando}: o evento que cada campanha otimiza, pelo Meta`} valor={n(r.meta.conversoes)} delta={variacao(r.meta.conversoes, antes?.meta.conversoes)} />
         <Stat
-          rotulo={`Custo médio por conversão (${personalizado ? "período" : `${dias} dias`})`}
+          rotulo={`Custo médio por conversão (${curto})`}
           valor={Number.isFinite(custoConv) ? brl(custoConv) : "—"}
           quente={Number.isFinite(custoConv)}
           delta={variacao(custoConv, antes ? divisao(antes.meta.gasto, antes.meta.conversoes) : undefined, "menor-melhor")}
@@ -163,8 +202,14 @@ export function HomeView({
         <Stat
           rotulo="Seguidores no Instagram"
           valor={r.ig.seguidores != null ? n(r.ig.seguidores) : "—"}
-          chip={ganho != null ? undefined : r.ig.seguidores != null ? "sem leitura anterior para comparar" : "Instagram não conectado"}
-          delta={ganho != null ? { texto: `${ganho >= 0 ? "+" : ""}${n(ganho)} no período`, tom: ganho > 0 ? "bom" : ganho < 0 ? "ruim" : "neutro" } : undefined}
+          chip={r.ig.seguidores == null ? "Instagram não conectado" : seguidores?.tipo === "primeira" ? `primeira leitura em ${dataCurta(seguidores.desde)}: a variação aparece a partir do dia seguinte` : !seguidores ? "sem leitura para comparar" : undefined}
+          delta={
+            r.ig.seguidores == null || !seguidores || seguidores.tipo === "primeira"
+              ? undefined
+              : seguidores.tipo === "periodo"
+                ? { texto: `${sinal(seguidores.ganho)} ${dias === 1 && !personalizado ? "desde ontem" : "no período"}`, tom: tomGanho(seguidores.ganho) }
+                : { texto: `${sinal(seguidores.ganho)} desde ${dataCurta(seguidores.desde)}, quando a INEZ começou a ler`, tom: tomGanho(seguidores.ganho) }
+          }
         />
       </div>
 
@@ -178,10 +223,46 @@ export function HomeView({
           <div className="cabeca">
             <h2>
               Visitas, plays, conversões e investimento por dia
-              <small>visitas e plays dos links, conversões que o Meta atribui aos anúncios e investimento, cada grupo na sua escala. Passe o mouse ou toque para ver os números do dia</small>
+              <small>visitas e plays são dos links da INEZ, de qualquer origem. Conversões são só as que o Meta atribui a um anúncio, com o nome do evento contado. Cada grupo na sua escala; passe o mouse ou toque para ver os números do dia</small>
             </h2>
           </div>
           <GraficoHome rotulos={r.serie.map((d) => dataCurta(d.d))} dias={r.serie.map((d) => d.d)} serie={r.serie} links={seriesLinks} eventos={eventos} />
+        </section>
+      </div>
+      <div className="linha">
+        <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
+          <div className="cabeca">
+            <h2>
+              Top conteúdos
+              <small>os {posts.length > 1 ? `${posts.length} posts` : "posts"} do Instagram publicados {quando} com mais alcance, como o Instagram informa. Toque para abrir o post</small>
+            </h2>
+            <Link href="/painel/conteudo" className="pilula">
+              ver conteúdo
+            </Link>
+          </div>
+          {posts.length ? (
+            <GaleriaPosts posts={posts} />
+          ) : r.ig.seguidores != null ? (
+            <p className="vazio">Nenhum post publicado {quando}. Escolha um período maior para ver os destaques.</p>
+          ) : (
+            <p className="vazio">
+              Conecte o Instagram para ver os posts que mais renderam.{" "}
+              <Link className="pilula pilula--cheia" href="/painel/contas" style={{ marginLeft: 8 }}>
+                conectar Instagram
+              </Link>
+            </p>
+          )}
+        </section>
+      </div>
+      <div className="linha">
+        <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
+          <div className="cabeca">
+            <h2>
+              Criativos que mais renderam em anúncios
+              <small>só mídia paga, {quando}. A ordem é pelo resultado de cada campanha: primeiro as conversões, depois alcance e cliques. Números como o Meta reporta</small>
+            </h2>
+          </div>
+          {criativos.length ? <GaleriaCriativos criativos={criativos} /> : <p className="vazio">Nenhum anúncio com resultado {quando}.</p>}
         </section>
       </div>
       <div className="linha">
@@ -256,15 +337,51 @@ export function HomeView({
         <span>anúncios como o Meta reporta, filtro e detector</span>
       </div>
       <div className="linha">
-        <section className="cartao vidro" style={{ flex: "1 1 100%" }}>
-          <div className="cabeca">
+        <section className="cartao vidro" id="anuncios" style={{ flex: "1 1 100%", scrollMarginTop: 16 }}>
+          <div className="cabeca cabeca--periodo">
             <h2>
               O que cada anúncio rendeu
-              <small>por campanha, como o Meta atribui. Toque na campanha para abrir os anúncios e no título de uma coluna para ordenar. Resultado é o que cada campanha busca: conversão, alcance, cliques</small>
+              <small>
+                por campanha, como o Meta atribui{anuncioPeriodo ? `, de ${dataCurta(anuncioPeriodo.de)} a ${dataCurta(anuncioPeriodo.ate)}` : ""}. Entram todos os anúncios com números no período, ativos ou pausados. Toque na campanha para abrir os anúncios e no
+                título de uma coluna para ordenar. Resultado é o que cada campanha busca: conversão, alcance, cliques
+              </small>
             </h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "flex-start" }}>
+              <nav className="periodo periodo--menor" aria-label="Período da tabela de anúncios">
+                <Link href={naTabela({})} aria-current={!anuncioPeriodo ? "true" : undefined}>
+                  igual à página
+                </Link>
+                {[1, 7, 28, 90].map((d) => (
+                  <Link key={d} href={naTabela({ an: String(d) })} aria-current={anuncioPeriodo?.dias === d ? "true" : undefined}>
+                    {d === 1 ? "hoje" : `${d} dias`}
+                  </Link>
+                ))}
+              </nav>
+              <details className="periodo-livre" open={Boolean(anuncioPeriodo && anuncioPeriodo.dias === null)}>
+                <summary aria-current={anuncioPeriodo && anuncioPeriodo.dias === null ? "true" : undefined}>escolher datas</summary>
+                <form action="/painel#anuncios" method="get">
+                  {Object.entries(consulta).map(([k, v]) => (
+                    <input key={k} type="hidden" name={k} value={v} />
+                  ))}
+                  <label>
+                    <span>de</span>
+                    <input type="date" name="an_de" required min={limite} max={hoje} defaultValue={anuncioPeriodo?.dias === null ? anuncioPeriodo.de : ""} />
+                  </label>
+                  <label>
+                    <span>até</span>
+                    <input type="date" name="an_ate" required min={limite} max={hoje} defaultValue={anuncioPeriodo?.dias === null ? anuncioPeriodo.ate : hoje} />
+                  </label>
+                  <button type="submit" className="pilula pilula--cheia">
+                    ver
+                  </button>
+                </form>
+              </details>
+            </div>
           </div>
-          {(anuncios ?? r.meta.anuncios).length ? (
-            <TabelaAnuncios anuncios={anuncios ?? r.meta.anuncios} extras={extras} campanhas={campanhas} />
+          {daTabela.length ? (
+            <TabelaAnuncios anuncios={daTabela} extras={extras} campanhas={campanhas} />
+          ) : anuncioPeriodo ? (
+            <p className="vazio">Nenhum anúncio com números neste período.</p>
           ) : (
             <p className="vazio">
               Sem dados de anúncios.{" "}
@@ -293,7 +410,7 @@ export function HomeView({
             ) : null}
           </div>
           <p className="numero">
-            {n(r.barrados)} <small>acessos barrados em {dias} dias</small>
+            {n(r.barrados)} <small>acessos barrados {quando}</small>
           </p>
           <div style={{ marginTop: 18 }}>
             <Barras itens={Object.entries(r.motivos).map(([m, q]) => ({ nome: MOTIVO[m] ?? m, n: q }))} />

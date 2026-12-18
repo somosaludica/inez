@@ -39,16 +39,28 @@ export function GraficoHome({ dias, serie, links, eventos }: { rotulos: string[]
 
   let conteudo: React.ReactNode;
   if (modo === "geral") {
-    const base = [serie.map((d) => d.visitas), serie.map((d) => d.cliques), serie.map((d) => Number(d.conversoes)), serie.map((d) => Number(d.gasto))];
-    const g = agrupar(dias, base);
+    // As conversões aparecem com o nome do evento que o Meta contou (Ouvir, Hypeddit...), uma linha por evento:
+    // assim não se confundem com os plays, que a INEZ conta em todo clique, venha de anúncio ou não.
+    const porDia = new Map((eventos?.dias ?? []).map((x) => [x.d, x.por]));
+    const principais = (eventos?.eventos ?? []).slice(0, 3);
+    const porEvento = principais.map((e) => dias.map((d) => Number(porDia.get(d)?.[e] ?? 0)));
+    const total = serie.map((d) => Number(d.conversoes));
+    const outras = total.map((t, k) => Math.max(0, Math.round((t - porEvento.reduce((a, s) => a + s[k], 0)) * 100) / 100));
+    const temOutras = principais.length > 0 && outras.some((v) => v > 0);
+    const conv = principais.length ? [...porEvento, ...(temOutras ? [outras] : [])] : [total];
+    const g = agrupar(dias, [serie.map((d) => d.visitas), serie.map((d) => d.cliques), ...conv, serie.map((d) => Number(d.gasto))]);
+    const CORES_EVENTO = ["#5fb3a1", "#8fa7ff", "#e6c35c"];
+    const nomes = principais.length
+      ? [...principais.map((e) => `${nomeEvento(e)} · conversões de anúncios (Meta)`), ...(temOutras ? ["outras conversões de anúncios (Meta)"] : [])]
+      : ["conversões de anúncios (Meta)"];
     conteudo = (
       <Grafico
         rotulos={g.rotulos}
         series={[
           { nome: "visitas nos links", cor: "var(--text)", valores: g.series[0] },
-          { nome: "plays nos links", cor: "#f3901f", valores: g.series[1] },
-          { nome: "conversões nos anúncios (Meta)", cor: "#5fb3a1", valores: g.series[2], eixo: "c" },
-          { nome: "investido", cor: "#c2353b", valores: g.series[3], formato: "brl", eixo: "b" },
+          { nome: "plays nos links · todas as origens", cor: "#f3901f", valores: g.series[1] },
+          ...nomes.map((nome, k) => ({ nome, cor: k < principais.length ? CORES_EVENTO[k] : "#9aa4ad", valores: g.series[2 + k], eixo: "c" as const })),
+          { nome: "investido", cor: "#c2353b", valores: g.series[2 + conv.length], formato: "brl" as const, eixo: "b" as const },
         ]}
       />
     );

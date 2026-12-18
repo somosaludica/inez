@@ -2,33 +2,15 @@
 
 import { useState } from "react";
 import { brl, divisao, n } from "@/lib/formato";
+import { ESTADO_ANUNCIO, Miniatura } from "./Galerias";
+import { nomeEvento } from "@/lib/eventos";
 
-type Anuncio = { id: string; nome: string; campanha: string; gasto: number; impressoes: number; cliques: number; conversoes: number };
-export type ExtraAnuncio = { evento: string; resultado: number | null; campanhaId: string };
+/** "resultado" e "evento" vêm no próprio anúncio quando a tabela tem período próprio; senão valem os de "extras" (período da página). */
+type Anuncio = { id: string; nome: string; campanha: string; gasto: number; impressoes: number; cliques: number; conversoes: number; resultado?: number; evento?: string };
+export type ExtraAnuncio = { evento: string; resultado: number | null; campanhaId: string; estado?: string; miniatura?: string | null; link?: string };
 type Coluna = "nome" | "gasto" | "impressoes" | "cliques" | "resultado" | "custo";
 
-const NOMES: Record<string, string> = {
-  reach: "alcance",
-  impressions: "impressões",
-  link_click: "cliques no link",
-  link_clicks: "cliques no link",
-  landing_page_view: "visualizações da página",
-  landing_page_views: "visualizações da página",
-  post_engagement: "engajamentos",
-  video_view: "visualizações de vídeo",
-  thruplay: "ThruPlays",
-  profile_visit: "visitas ao perfil",
-};
 const ESTADOS: Record<string, string> = { ACTIVE: "ativa", PAUSED: "pausada", CAMPAIGN_PAUSED: "pausada", ADSET_PAUSED: "pausada", ARCHIVED: "arquivada", DELETED: "apagada", IN_PROCESS: "em análise", WITH_ISSUES: "com problema", PENDING_REVIEW: "em análise", DISAPPROVED: "reprovada" };
-
-/** Nome curto do evento contado (ex.: "offsite_conversion.fb_pixel_custom.Ouvir" → "Ouvir"; "reach" → "alcance"). */
-function nomeEvento(e: string | undefined): string {
-  if (!e) return "";
-  if (/^offsite_conversion\.custom\.\d+$/.test(e)) return "conversão personalizada";
-  // "(total de eventos personalizados)" é o mesmo evento, lido de outro campo do Meta: o nome mostrado é um só.
-  const fim = (e.replace(/ \(total de eventos personalizados\)$/, "").split(".").pop() ?? e).replace(/^fb_pixel_/, "");
-  return NOMES[fim.toLowerCase()] ?? fim.replace(/_/g, " ");
-}
 
 /**
  * Anúncios agrupados por campanha. A linha da campanha traz o total, o estado (ativa ou não) e abre os anúncios.
@@ -39,7 +21,8 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
   const [ordem, setOrdem] = useState<{ col: Coluna; desc: boolean }>({ col: "gasto", desc: true });
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
 
-  const res = (a: Anuncio) => (a.conversoes > 0 ? a.conversoes : (extras[a.id]?.resultado ?? 0));
+  const res = (a: Anuncio) => (a.conversoes > 0 ? a.conversoes : (a.resultado ?? extras[a.id]?.resultado ?? 0));
+  const ev = (a: Anuncio) => nomeEvento(a.evento ?? extras[a.id]?.evento);
   const valor = (x: { nome: string; gasto: number; impressoes: number; cliques: number; resultado: number }, col: Coluna): number | string =>
     col === "nome" ? x.nome.toLowerCase() : col === "custo" ? (x.resultado ? x.gasto / x.resultado : Number.POSITIVE_INFINITY) : x[col];
   const comparar = <T extends { nome: string; gasto: number; impressoes: number; cliques: number; resultado: number }>(a: T, b: T) => {
@@ -56,7 +39,7 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
   }
   const lista = [...grupos.entries()]
     .map(([campanha, itens]) => {
-      const eventos = [...new Set(itens.map((a) => nomeEvento(extras[a.id]?.evento)).filter(Boolean))];
+      const eventos = [...new Set(itens.map(ev).filter(Boolean))];
       const estado = campanhas[itens.map((a) => extras[a.id]?.campanhaId).find(Boolean) ?? ""]?.estado ?? "";
       return {
         nome: campanha,
@@ -144,15 +127,27 @@ export function TabelaAnuncios({ anuncios, extras, campanhas }: { anuncios: Anun
               {aberta
                 ? g.itens.map((a) => (
                     <tr key={a.id}>
-                      <td style={{ paddingLeft: 48 }}>{a.nome || a.id}</td>
+                      <td style={{ paddingLeft: 36 }}>
+                        <span className="anuncio-linha">
+                          <Miniatura src={extras[a.id]?.miniatura} className="anuncio-mini" />
+                          <span style={{ minWidth: 0, overflowWrap: "break-word" }}>
+                            {a.nome || a.id}
+                            {extras[a.id]?.estado ? (
+                              <span className="estado-campanha" data-ativa={extras[a.id]?.estado === "ACTIVE" ? "" : undefined}>
+                                {ESTADO_ANUNCIO[extras[a.id]!.estado!] ?? extras[a.id]!.estado!.toLowerCase()}
+                              </span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </td>
                       <td className="num">{brl(a.gasto)}</td>
                       <td className="num">{n(a.impressoes)}</td>
                       <td className="num">{n(a.cliques)}</td>
                       <td className="num">
                         {n(a.resultado)}
-                        {nomeEvento(extras[a.id]?.evento) ? <span className="mudo" style={{ display: "block", fontSize: 12 }}>{nomeEvento(extras[a.id]?.evento)}</span> : null}
+                        {ev(a) ? <span className="mudo" style={{ display: "block", fontSize: 12 }}>{ev(a)}</span> : null}
                       </td>
-                      <td className="num">{custo(a.gasto, a.resultado, nomeEvento(extras[a.id]?.evento))}</td>
+                      <td className="num">{custo(a.gasto, a.resultado, ev(a))}</td>
                     </tr>
                   ))
                 : null}

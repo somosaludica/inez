@@ -124,7 +124,51 @@ export async function lerAnuncios(admin: SupabaseClient, c: Conexao, dias = 30, 
   } catch {
     /* o estado da campanha é complemento: não derruba a leitura dos números */
   }
+  // Estado e miniatura de cada anúncio (migração 0007). Só na leitura normal: a lista traz todos os anúncios da conta de uma vez.
+  if (!janela) {
+    try {
+      await lerCriativos(admin, c, token, pegarTudo ? null : doPixel);
+    } catch {
+      /* miniatura e estado do anúncio são complemento: não derrubam a leitura dos números */
+    }
+  }
   return registros.length;
+}
+
+type Criativo = { thumbnail_url?: string; image_url?: string; instagram_permalink_url?: string; object_type?: string };
+type AnuncioMeta = { id: string; name?: string; effective_status?: string; adset_id?: string; creative?: Criativo; adcreatives?: { data?: Criativo[] } };
+
+/** Lista os anúncios da conta com estado e miniatura do criativo. "so": conjuntos do artista, quando a conta é dividida. */
+async function lerCriativos(admin: SupabaseClient, c: Conexao, token: string, so: Set<string> | null): Promise<number> {
+  const campos = "thumbnail_url,image_url,instagram_permalink_url,object_type";
+  let ads: AnuncioMeta[];
+  try {
+    // Miniatura em 480px (o padrão do Meta é 64px, pequeno demais para a galeria).
+    ads = await todas<AnuncioMeta>(`${c.externo_id}/ads`, token, { fields: `id,name,effective_status,adset_id,adcreatives.thumbnail_width(480).thumbnail_height(480){${campos}}`, limit: "100" }, 30);
+  } catch (e) {
+    if (e instanceof ErroMeta && e.expirado) throw e;
+    ads = await todas<AnuncioMeta>(`${c.externo_id}/ads`, token, { fields: `id,name,effective_status,adset_id,creative{${campos}}`, limit: "100" }, 30);
+  }
+  const linhas = ads
+    .filter((a) => !so || (a.adset_id && so.has(a.adset_id)))
+    .map((a) => {
+      const cr = a.adcreatives?.data?.[0] ?? a.creative ?? {};
+      return {
+        artista_id: c.artista_id,
+        anuncio_id: a.id,
+        nome: a.name ?? "",
+        estado: a.effective_status ?? "",
+        miniatura_url: cr.thumbnail_url ?? cr.image_url ?? null,
+        link: cr.instagram_permalink_url ?? "",
+        formato: cr.object_type ?? "",
+        lido_em: new Date().toISOString(),
+      };
+    });
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await admin.from("meta_anuncios").upsert(linhas.slice(i, i + 500));
+    if (error) throw new ErroMeta(error.message);
+  }
+  return linhas.length;
 }
 
 export async function lerInstagram(admin: SupabaseClient, c: Conexao): Promise<number> {
