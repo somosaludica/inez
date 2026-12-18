@@ -288,7 +288,7 @@ async function outroAcesso(admin: SupabaseClient, c: Conexao): Promise<string | 
 }
 
 /** Lê uma conexão (ou todas, no cron) e grava o estado. */
-export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string; dias?: number; historico?: boolean; historicoMs?: number }) {
+export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: string; dias?: number; historico?: boolean; historicoMs?: number; /** Hora-limite (ms) para o histórico parar, contando a leitura normal: evita estourar o tempo da função. */ prazo?: number }) {
   let q = admin.from("conexoes").select("id, artista_id, rede, externo_id, token_id").in("rede", ["meta_ads", "instagram"]).neq("externo_id", "").in("estado", ["conectada", "erro"]);
   if (filtro?.artista) q = q.eq("artista_id", filtro.artista);
   const { data } = await q;
@@ -319,7 +319,7 @@ export async function sincronizar(admin: SupabaseClient, filtro?: { artista?: st
   }
   // Histórico: cada rodada avança um pouco em cada conta de anúncios (sem a coluna da 0006, nada acontece).
   if (filtro?.historico !== false) {
-    const fim = Date.now() + (filtro?.historicoMs ?? 60_000);
+    const fim = Math.min(Date.now() + (filtro?.historicoMs ?? 60_000), filtro?.prazo ?? Number.POSITIVE_INFINITY);
     for (const c of ((data ?? []) as Conexao[]).filter((x) => x.rede === "meta_ads")) {
       const { data: h, error } = await admin.from("conexoes").select("historico_desde").eq("id", c.id).maybeSingle();
       if (error || Date.now() > fim) break;

@@ -8,6 +8,6 @@ export const maxDuration = 300;
 
 export async function GET(req: Request) {
   if (!cronAutorizado(req)) return new NextResponse("não", { status: 401 });
-  const r = await sincronizar(adminClient());
+  const r = await sincronizar(adminClient(), { prazo: Date.now() + 230_000 });
   return NextResponse.json({ lidas: r.length, falhas: r.filter((x) => !x.ok).length });
 }

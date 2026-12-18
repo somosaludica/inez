@@ -75,7 +75,8 @@ export async function lerAgora(_: Retorno | null): Promise<Retorno> {
   const s = await sessaoComArtista();
   const { data: pode } = await s.supabase.rpc("pode_ver_artista", { a: s.atual.id });
   if (!pode) return { ok: false, msg: "sem permissão" };
-  const r = await sincronizar(adminClient(), { artista: s.atual.id, dias: 92, historicoMs: 150_000 });
+  // A função tem 300 s. A leitura normal pode levar uns 3 minutos numa conta grande; o histórico usa só o que sobrar até 220 s.
+  const r = await sincronizar(adminClient(), { artista: s.atual.id, dias: 92, historicoMs: 150_000, prazo: Date.now() + 220_000 });
   revalidatePath("/painel", "layout");
   if (!r.length) return { ok: false, msg: "Nada conectado para ler." };
   const ruins = r.filter((x) => !x.ok);
