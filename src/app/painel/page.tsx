@@ -139,6 +139,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ d
       nomesCampanhas={nomesCampanhas}
       seriesLinks={(seriesLidas.data as SerieLink[] | null) ?? []}
       eventos={(eventosLidos.data as SerieEventos | null) ?? null}
+      eventosErro={s.papel === "dono" ? [eventosLidos.error?.message, criativosLidos.error?.message].filter(Boolean).join(" · ") : ""}
       personalizado={personalizado}
       limite={limite}
       hoje={hoje}

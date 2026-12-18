@@ -32,6 +32,7 @@ export function HomeView({
   consulta = {},
   seguidores = null,
   posts = [],
+  eventosErro = "",
 }: {
   r: Resumo;
   anuncios?: Resumo["meta"]["anuncios"];
@@ -56,6 +57,8 @@ export function HomeView({
   consulta?: Record<string, string>;
   seguidores?: VariacaoSeguidores;
   posts?: PostTop[];
+  /** Só para o Dono: erro do banco ao ler eventos ou criativos (migração faltando, por exemplo). */
+  eventosErro?: string;
 }) {
   const s = { papel };
   const taxa = divisao(r.cliques, r.visitas);
@@ -227,6 +230,11 @@ export function HomeView({
             </h2>
           </div>
           <GraficoHome rotulos={r.serie.map((d) => dataCurta(d.d))} dias={r.serie.map((d) => d.d)} serie={r.serie} links={seriesLinks} eventos={eventos} />
+          {eventosErro ? (
+            <p className="aviso aviso--ruim" style={{ marginTop: 16 }}>
+              Só você (Dono) vê este aviso: o banco recusou uma leitura da Home. {eventosErro}
+            </p>
+          ) : null}
         </section>
       </div>
       <div className="linha">
