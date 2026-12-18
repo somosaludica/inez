@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { sessaoComArtista, PODE } from "@/lib/sessao";
 import { buscarMusica, type Achado } from "@/lib/busca";
-import { PLATAFORMAS, urlValida, type PlataformaDoLink } from "@/lib/plataformas";
+import { montarPlataformas, PLATAFORMAS, urlValida, type PlataformaDoLink } from "@/lib/plataformas";
 import { slugDe } from "@/lib/slug";
 import { idPlaylistSpotify, lerPlaylistSpotify, linkQueToca, playlistDoDestino } from "@/lib/playlist";
 
@@ -16,15 +16,6 @@ async function operador() {
   return s;
 }
 
-function montarPlataformas(achados: Record<string, string>, antes: PlataformaDoLink[] = []): PlataformaDoLink[] {
-  return Object.keys(PLATAFORMAS).map((chave) => {
-    const velho = antes.find((p) => p.chave === chave);
-    const auto = achados[chave];
-    // Link digitado à mão vale mais que o achado automático.
-    if (velho && velho.url && velho.auto === false) return velho;
-    return { chave, url: auto ?? velho?.url ?? "", auto: Boolean(auto) || Boolean(velho?.auto), ativo: velho?.ativo ?? true };
-  });
-}
 
 export async function criarLink(_: Retorno | null, form: FormData): Promise<Retorno> {
   let id = "";

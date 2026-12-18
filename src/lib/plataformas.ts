@@ -70,3 +70,14 @@ export function plataformasVisiveis(lista: unknown): PlataformaDoLink[] {
   if (!Array.isArray(lista)) return [];
   return (lista as PlataformaDoLink[]).filter((p) => p && p.ativo !== false && ehPlataforma(p.chave) && urlValida(p.chave, p.url));
 }
+
+/** Junta o que a busca achou com o que já existe: o que foi digitado à mão (auto=false) não é trocado. */
+export function montarPlataformas(achados: Record<string, string>, antes: PlataformaDoLink[] = []): PlataformaDoLink[] {
+  return Object.keys(PLATAFORMAS).map((chave) => {
+    const velho = antes.find((p) => p.chave === chave);
+    const auto = achados[chave];
+    // Link digitado à mão vale mais que o achado automático.
+    if (velho && velho.url && velho.auto === false) return velho;
+    return { chave, url: auto ?? velho?.url ?? "", auto: Boolean(auto) || Boolean(velho?.auto), ativo: velho?.ativo ?? true };
+  });
+}

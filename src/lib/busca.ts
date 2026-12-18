@@ -84,22 +84,31 @@ async function spotify<T = Record<string, unknown>>(caminho: string): Promise<T 
   return json<T>("https://api.spotify.com/v1/" + caminho.replace(/^\//, ""), { headers: { Authorization: `Bearer ${tokenSpotify.v}` } });
 }
 
-/** Título e artista públicos de um item do Spotify (sem credencial), pela página de incorporação. */
-async function spotifyPublico(tipo: "track" | "album", id: string): Promise<{ titulo: string; artista: string }> {
+/** Título, artista, capa e lançamento públicos de um item do Spotify (sem credencial), pela página de incorporação. */
+async function spotifyPublico(tipo: "track" | "album", id: string): Promise<{ titulo: string; artista: string; capa: string; lancamento: string }> {
+  const nada = { titulo: "", artista: "", capa: "", lancamento: "" };
   try {
     const r = await fetch(`https://open.spotify.com/embed/${tipo}/${encodeURIComponent(id)}`, {
       headers: { "user-agent": "Mozilla/5.0 (compatible; INEZ/1.0)" },
       signal: AbortSignal.timeout(10_000),
     });
-    if (!r.ok) return { titulo: "", artista: "" };
+    if (!r.ok) return nada;
     const html = await r.text();
     const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.+?)<\/script>/s);
     if (m) {
       const e = JSON.parse(m[1])?.props?.pageProps?.state?.data?.entity ?? {};
-      return { titulo: e.name ?? e.title ?? "", artista: e.artists?.[0]?.name ?? String(e.subtitle ?? "").split(",")[0].trim() };
+      // A maior imagem disponível (a página traz 64, 300 e 640 px).
+      const capas = (e.coverArt?.sources ?? e.visualIdentity?.image ?? []) as { url?: string; maxWidth?: number; width?: number }[];
+      const capa = [...capas].sort((x, y) => (y.maxWidth ?? y.width ?? 0) - (x.maxWidth ?? x.width ?? 0))[0]?.url ?? "";
+      return {
+        titulo: e.name ?? e.title ?? "",
+        artista: e.artists?.[0]?.name ?? String(e.subtitle ?? "").split(",")[0].trim(),
+        capa: /^https:\/\//.test(capa) ? capa : "",
+        lancamento: String(e.releaseDate?.isoString ?? "").slice(0, 10),
+      };
     }
   } catch {}
-  return { titulo: "", artista: "" };
+  return nada;
 }
 
 async function resolverCurto(url: string): Promise<string> {
@@ -233,15 +242,25 @@ export async function buscarMusica(entrada: string, artistaPadrao = ""): Promise
       const t = await spotify<{ name: string; external_ids?: { isrc?: string }; artists: { name: string }[] }>(`tracks/${m[2]}`);
       const i = normalizarIsrc(t?.external_ids?.isrc ?? "");
       if (i) return finalizar(await porIsrc(i, { links: { spotify: link } }));
-      const pub = t ? { titulo: t.name, artista: t.artists?.[0]?.name ?? "" } : await spotifyPublico("track", m[2]);
+      const pub = await spotifyPublico("track", m[2]);
+      if (t) Object.assign(pub, { titulo: t.name, artista: t.artists?.[0]?.name ?? pub.artista });
       const viaDeezer = await isrcPorTitulo(pub.titulo, pub.artista || artistaPadrao);
-      if (viaDeezer) return finalizar(await porIsrc(viaDeezer, { links: { spotify: link } }));
-      return finalizar({ ...vazio(), titulo: pub.titulo, artista: pub.artista, links: { spotify: link } });
+      if (viaDeezer) {
+        const a = await porIsrc(viaDeezer, { links: { spotify: link } });
+        a.capa ||= pub.capa;
+        return finalizar(a);
+      }
+      // Ainda não está no Deezer (comum no dia do lançamento): fica com o que o Spotify mostra, capa inclusive.
+      const a = { ...vazio(), titulo: pub.titulo, artista: pub.artista, capa: pub.capa, lancamento: pub.lancamento, links: { spotify: link } };
+      const novo = pub.lancamento && Date.now() - Date.parse(pub.lancamento + "T12:00:00Z") < 3 * 86400_000;
+      if (novo) a.mensagem = "Lançamento recente: as outras plataformas ainda não aparecem na busca. A INEZ tenta de novo sozinha a cada 6 horas nos primeiros dias.";
+      return finalizar(a);
     }
     const al = await spotify<{ name: string; external_ids?: { upc?: string }; artists: { name: string }[] }>(`albums/${m[2]}`);
     const u = normalizarUpc(al?.external_ids?.upc ?? "");
     if (u) return finalizar(await porUpc(u, { links: { spotify: link } }));
-    const pub = al ? { titulo: al.name, artista: al.artists?.[0]?.name ?? "" } : await spotifyPublico("album", m[2]);
+    const pub = await spotifyPublico("album", m[2]);
+    if (al) Object.assign(pub, { titulo: al.name, artista: al.artists?.[0]?.name ?? pub.artista });
     const d = await json<{ data?: { id: number; title: string; artist: { name: string } }[] }>(
       `https://api.deezer.com/search/album?limit=10&q=${encodeURIComponent(`${pub.artista || artistaPadrao} ${pub.titulo}`)}`,
     );
@@ -251,7 +270,7 @@ export async function buscarMusica(entrada: string, artistaPadrao = ""): Promise
       const u2 = normalizarUpc(alb?.upc ?? "");
       if (u2) return finalizar(await porUpc(u2, { links: { spotify: link } }));
     }
-    return finalizar({ ...vazio(), tipo: "album", titulo: pub.titulo, artista: pub.artista, links: { spotify: link } });
+    return finalizar({ ...vazio(), tipo: "album", titulo: pub.titulo, artista: pub.artista, capa: pub.capa, lancamento: pub.lancamento, links: { spotify: link } });
   }
 
   // Apple Music
